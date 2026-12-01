@@ -291,6 +291,9 @@ export function getDomainMeter(scope?: Partial<MfeScope>): { counter(name: strin
  * Counters end in _total; histograms in _seconds (`_bytes` is only for registry metrics with
  * `unit: bytes`, as in gincommon's CheckCustom). Labels are snake_case, not prohibited and not
  * domain/service/environment, which the SDK injects. Default buckets: the request_duration preset.
+ * `{ mfe }` must name a remote in the manifest (else it throws). A host page with no manifest (an
+ * anonymous page outside the shell) calls it with no scope, after initializeCore: the metrics are
+ * named from the page identity (`<domain>_<serviceName>_*`).
  * Before initializeCore, every rule but the service prefix is checked at creation (see getDomainMeter).
  */
 export function getServiceMeter(scope?: Partial<MfeScope>): {

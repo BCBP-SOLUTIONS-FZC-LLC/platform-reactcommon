@@ -514,11 +514,14 @@ function startCall(method: Method, template: RouteTemplate, o: RequestOptions, b
  * An API client. `baseUrl` defaults to the runtime config's api.baseUrl ('/api'); `mfe` tags its
  * spans and metrics (default 'shell'). Calls never send identity headers, send the access token
  * only to the page's own origin, and fail with ProblemError, TimeoutError, NetworkError or
- * AbortedError.
+ * AbortedError. `auth: false` makes an anonymous client (for a host page with no sign-in): no call
+ * sends the token, even with `auth: true`.
  */
-export function createApiClient(opts?: { baseUrl?: string; mfe?: string }): ApiClient {
+export function createApiClient(opts?: { baseUrl?: string; mfe?: string; auth?: false }): ApiClient {
   const mfe = opts?.mfe ?? 'shell';
-  const request = async <T>(method: Method, template: RouteTemplate, o: RequestOptions = {}): Promise<ApiResponse<T>> => {
+  const request = async <T>(method: Method, template: RouteTemplate, o0: RequestOptions = {}): Promise<ApiResponse<T>> => {
+    // An anonymous client (auth: false) never sends the token, whatever a call asks for.
+    const o: RequestOptions = opts?.auth === false ? { ...o0, auth: false } : o0;
     if (method === 'GET' && o.dedupe !== false) {
       // The token is awaited for the key: bind the request span to the caller's span first.
       const start = bindTraceContext(startCall);
