@@ -12,7 +12,13 @@ How this file is organised:
 
 ## [Unreleased]
 
-Not breaking. `runtime.json` no longer has to carry sign-in, remote and update-polling keys a page does not use (mfe-signup handoff, item 1).
+Not breaking. Four asks from `mfe-signup`, the anonymous sign-up host page (its handoff, items 1, 2, 4 and 5): `runtime.json` no longer has to carry sign-in, remote and update-polling keys a page does not use; an anonymous `ApiClient`; `Retry-After` on `ProblemError`; the no-scope `getServiceMeter` documented.
+
+### Added (2026-12-01 — anonymous host page, from mfe-signup)
+
+- **`/http`: `createApiClient({ auth: false })`**, an anonymous client: no call sends the access token, even with a per-call `auth: true`, so a host page cannot attach a token by omission (`packages/frontend-sdk/src/http/client.ts`). Tests: `test/unit/http/http.test.ts` ("an anonymous client …").
+- **`/problem`: `ProblemError.retryAfterSeconds`**, from the `Retry-After` response header (seconds or HTTP-date, 0 to 86400 s), set on problem and synthetic errors; undefined when absent or unparsable. *Previously:* the header was readable only inside the client's own GET retries (`packages/frontend-sdk/src/problem/parse.ts`). Tests: `test/unit/problem/parse.test.ts` ("Retry-After on a problem").
+- **`/metrics`: `getServiceMeter` doc comment** says `{ mfe }` must name a manifest remote and that a host page with no manifest calls it with no scope after `initializeCore` (metrics named `<domain>_<serviceName>_*`). No behaviour change.
 
 ### Changed (2026-12-01 — optional runtime config blocks, from mfe-signup)
 

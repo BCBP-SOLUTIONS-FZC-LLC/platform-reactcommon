@@ -214,6 +214,15 @@ describe('request headers (fixed pipeline)', () => {
     expect(h().has('authorization')).toBe(false);
   });
 
+  it('an anonymous client (auth: false) never sends the token, even when a call asks for it', async () => {
+    setTokenSource(tokens());
+    const anon = createApiClient({ auth: false });
+    await anon.get('/public');
+    expect(h().has('authorization')).toBe(false);
+    await anon.get('/public2', { auth: true });
+    expect(h().has('authorization')).toBe(false);
+  });
+
   it('passes FormData, strings and Blobs through untouched', async () => {
     const form = new FormData();
     form.set('a', '1');

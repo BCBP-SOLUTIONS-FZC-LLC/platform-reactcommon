@@ -113,6 +113,7 @@ export class ProblemError extends Error implements ProblemDetails {
     constructor(details: ProblemDetails, options?: {
         synthetic?: boolean;
         requestId?: string;
+        retryAfterSeconds?: number;
     });
     // (undocumented)
     readonly detail?: string;
@@ -126,6 +127,7 @@ export class ProblemError extends Error implements ProblemDetails {
     // (undocumented)
     readonly name = "ProblemError";
     readonly requestId?: string;
+    readonly retryAfterSeconds?: number;
     // (undocumented)
     readonly status: number;
     readonly synthetic: boolean;

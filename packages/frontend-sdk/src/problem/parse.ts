@@ -4,6 +4,7 @@
 // result; the SDK must produce the same. Where the design doc chose otherwise, it is noted below.
 import { GATEWAY_DENY_CODES as DENY_CODES } from '../internal/generated/gateway-deny-codes.ts';
 import { PROBLEM } from '../internal/generated/problem.ts';
+import { retryAfterMs } from '../internal/retry-after.ts';
 import { ProblemError, type FieldError, type ProblemDetails } from './errors.ts';
 import { DEFAULT_TYPE_BASE, statusTitleAndCode, typeForStatus } from './types.ts';
 
@@ -125,8 +126,10 @@ function toDetails(body: unknown, responseStatus: number): ProblemDetails | unde
   return d as unknown as ProblemDetails;
 }
 
+const RETRY_AFTER_MAX_MS = 24 * 60 * 60 * 1000;
+
 /** A problem for an error response that carried no usable problem body. The body is never surfaced. */
-function syntheticProblem(status: number, traceIdHeader: string | null, requestId: string | undefined): ProblemError {
+function syntheticProblem(status: number, traceIdHeader: string | null, requestId: string | undefined, retryAfterSeconds?: number): ProblemError {
   const t = typeForStatus(status);
   const { title, code } = t ?? statusTitleAndCode(status);
   const traceId = traceIdHeader?.trim().toLowerCase();
@@ -139,7 +142,7 @@ function syntheticProblem(status: number, traceIdHeader: string | null, requestI
       ...(traceId && TRACE_ID.test(traceId) ? { traceId } : {}),
       extensions: {},
     },
-    { synthetic: true, ...(requestId === undefined ? {} : { requestId }) },
+    { synthetic: true, ...(requestId === undefined ? {} : { requestId }), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }) },
   );
 }
 
@@ -152,9 +155,11 @@ function syntheticProblem(status: number, traceIdHeader: string | null, requestI
 export async function parseProblemResponse(res: Response, init?: { requestId?: string }): Promise<ProblemError> {
   const requestId = res.headers.get('x-request-id') || init?.requestId || undefined;
   const traceHeader = res.headers.get('x-trace-id');
+  const retryMs = retryAfterMs(res, RETRY_AFTER_MAX_MS);
+  const retryAfterSeconds = retryMs === undefined ? undefined : Math.ceil(retryMs / 1000);
   if (!isProblemContentType(res.headers.get('content-type'))) {
     await res.body?.cancel().catch(() => {});
-    return syntheticProblem(res.status, traceHeader, requestId);
+    return syntheticProblem(res.status, traceHeader, requestId, retryAfterSeconds);
   }
   let text: string | undefined;
   try {
@@ -162,14 +167,14 @@ export async function parseProblemResponse(res: Response, init?: { requestId?: s
   } catch {
     text = undefined;
   }
-  if (text === undefined) return syntheticProblem(res.status, traceHeader, requestId);
+  if (text === undefined) return syntheticProblem(res.status, traceHeader, requestId, retryAfterSeconds);
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return syntheticProblem(res.status, traceHeader, requestId);
+    return syntheticProblem(res.status, traceHeader, requestId, retryAfterSeconds);
   }
   const details = toDetails(body, res.status);
-  if (!details) return syntheticProblem(res.status, traceHeader, requestId);
-  return new ProblemError(details, requestId === undefined ? {} : { requestId });
+  if (!details) return syntheticProblem(res.status, traceHeader, requestId, retryAfterSeconds);
+  return new ProblemError(details, { ...(requestId === undefined ? {} : { requestId }), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }) });
 }

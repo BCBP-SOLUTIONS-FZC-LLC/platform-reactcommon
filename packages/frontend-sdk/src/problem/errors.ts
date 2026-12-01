@@ -66,10 +66,12 @@ export class ProblemError extends Error implements ProblemDetails {
   readonly synthetic: boolean;
   /** From the X-Request-ID response header (or the id the request was sent with). */
   readonly requestId?: string;
+  /** Seconds to wait, from the Retry-After response header (seconds or HTTP-date; 0 to 86400); undefined when absent or unparsable. */
+  readonly retryAfterSeconds?: number;
   /** Type id ("platform/not-found"), independent of the configured type base. */
   readonly typeId: string | undefined;
 
-  constructor(details: ProblemDetails, options: { synthetic?: boolean; requestId?: string } = {}) {
+  constructor(details: ProblemDetails, options: { synthetic?: boolean; requestId?: string; retryAfterSeconds?: number } = {}) {
     super(details.detail ?? details.title);
     this.type = details.type;
     this.title = details.title;
@@ -85,6 +87,7 @@ export class ProblemError extends Error implements ProblemDetails {
     this.extensions = Object.freeze({ ...details.extensions });
     this.synthetic = options.synthetic ?? false;
     if (options.requestId !== undefined) this.requestId = options.requestId;
+    if (options.retryAfterSeconds !== undefined) this.retryAfterSeconds = options.retryAfterSeconds;
     this.typeId = typeIdOf(details.type);
     Object.defineProperty(this, PROBLEM_ERROR_BRAND, { value: true });
   }

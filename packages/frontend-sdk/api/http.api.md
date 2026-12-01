@@ -34,6 +34,7 @@ export interface ApiResponse<T> {
 export function createApiClient(opts?: {
     baseUrl?: string;
     mfe?: string;
+    auth?: false;
 }): ApiClient;
 
 // @public (undocumented)
