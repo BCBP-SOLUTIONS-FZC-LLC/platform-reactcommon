@@ -12,6 +12,10 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Added (2026-12-01 — standalone page preset, from mfe-signup)
+
+- **`webpack-preset`: `role: 'shell'` without remotes is a supported setup for a standalone host page** (mfe-signup handoff item 3, LLD §16 #10). The build emits no federation container (no `remoteEntry.js`, no `__platform_mfe_*` global) and keeps `/assets/` output, sha384 on lazy chunks, the Trusted Types policy and hidden source maps. No code change and no `role: 'app'`. Tests: `test/unit/webpack-preset/standalone-page.test.ts` (webpack, Rspack, Rsbuild). Docs: README §2.
+
 ## [1.0.0-alpha.10] - 2026-11-25
 
 Not breaking. A remote can ask the shell to reload the session context (`useRefreshSessionContext`, the shell's optional `refreshContext`); `<Writable>` gates mutation controls in a read-only workspace; the `navigate()` contract is written down, and the reference shell gets a navigator (below).
