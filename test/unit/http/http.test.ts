@@ -223,6 +223,24 @@ describe('request headers (fixed pipeline)', () => {
     expect(h().has('authorization')).toBe(false);
   });
 
+  it('sends Idempotency-Key on PUT, PATCH and DELETE only when given, on POST always, never on GET (Workflow Definition)', async () => {
+    const api = createApiClient();
+    await api.post('/p');
+    expect(h(0).get('idempotency-key')).toMatch(UUID);
+    await api.put('/draft');
+    expect(h(1).has('idempotency-key')).toBe(false);
+    await api.put('/draft', { idempotencyKey: 'k-put' });
+    expect(h(2).get('idempotency-key')).toBe('k-put');
+    await api.patch('/x', { idempotencyKey: 'k-patch' });
+    expect(h(3).get('idempotency-key')).toBe('k-patch');
+    await api.delete('/draft', { idempotencyKey: 'k-del' });
+    expect(h(4).get('idempotency-key')).toBe('k-del');
+    await api.delete('/draft');
+    expect(h(5).has('idempotency-key')).toBe(false);
+    await api.get('/g', { idempotencyKey: 'ignored' });
+    expect(h(6).has('idempotency-key')).toBe(false);
+  });
+
   it('passes FormData, strings and Blobs through untouched', async () => {
     const form = new FormData();
     form.set('a', '1');

@@ -557,7 +557,7 @@ export interface RequestOptions<B = unknown> {
   body?: B; headers?: Record<string, string>;
   signal?: AbortSignal; timeoutMs?: number;
   retry?: false | { attempts?: number /* 2 */; unsafe?: boolean };
-  idempotencyKey?: string;                   // POST default: auto UUID
+  idempotencyKey?: string;                   // POST default: auto UUID; PUT/PATCH/DELETE: sent only when given
   dedupe?: boolean;                          // GET default true
   auth?: boolean;                            // default true
 }
@@ -570,7 +570,10 @@ export interface ApiClient {
   delete<T>(template: RouteTemplate, o?: RequestOptions): Promise<ApiResponse<T>>;
 }
 export type RouteTemplate = `/${string}`;   // e.g. '/tenders/:id' — the metric `route` label
-export function createApiClient(o?: { baseUrl?: string; mfe?: string }): ApiClient;
+export function createApiClient(o?: { baseUrl?: string; mfe?: string; auth?: false /* anonymous client: never sends the token */ }): ApiClient;
+// Ticketed SSE (a stream route outside the gateway's JWT chain, e.g. Workflow's GET /api/v1/stream): mints a ticket through
+// an ordinary call, opens EventSource with it in the query, reconnects with backoff, a fresh ticket and last_event_id.
+export function openEventStream(o: EventStreamOptions): EventStream;
 export function setTokenSource(t: TokenSource): void;                 // shell only
 export function isOnline(): boolean; export function subscribeOnline(l: (online: boolean) => void): () => void;
 // gincommon's three identity headers plus the rest of the IAM ingress strip-list (IAM HLD §11.1)

@@ -16,3 +16,11 @@ export {
   type TokenSource,
 } from './client.ts';
 export { isOnline, subscribeOnline } from '../internal/online.ts';
+export {
+  openEventStream,
+  type EventStream,
+  type EventStreamMessage,
+  type EventStreamOptions,
+  type EventStreamState,
+  type StreamTicket,
+} from './stream.ts';

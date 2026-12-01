@@ -78,7 +78,7 @@ The 17 subpaths fall into seven functional areas, each with its own page in [`do
 
 | Subpath | Main exports |
 |---|---|
-| `/http` | `createApiClient({ baseUrl, mfe })` → `get` / `post` / `put` / `patch` / `delete`, `setTokenSource`, `isOnline`, `subscribeOnline`, `FORBIDDEN_REQUEST_HEADERS` |
+| `/http` | `createApiClient({ baseUrl, mfe, auth: false })` → `get` / `post` / `put` / `patch` / `delete`, `openEventStream` (ticketed SSE), `setTokenSource`, `isOnline`, `subscribeOnline`, `FORBIDDEN_REQUEST_HEADERS` |
 
 ### Identity & access — `/auth`, `/authz`, `/storage`
 
@@ -299,7 +299,7 @@ A remote's code that also runs inside a shell never initializes anything; it rea
 ### 5. API calls
 
 Use `useApi` / `useApiClient` (React) or `createApiClient({ mfe })`. Always use templates plus `params` and `query`; never build URLs (the `api-route-template` lint rule).
-- **`POST`:** each one carries an `Idempotency-Key`. Opt into retries for a non-idempotent call with `retry: { unsafe: true }` only when the server honours the key.
+- **`POST`:** each one carries an `Idempotency-Key`. `PUT`, `PATCH` and `DELETE` send one only when you pass `idempotencyKey`. Opt into retries for a non-idempotent call with `retry: { unsafe: true }` only when the server honours the key.
 - **Large responses:** pass `dedupe: false` to opt out of GET de-duplication.
 
 ### 6. Custom metrics

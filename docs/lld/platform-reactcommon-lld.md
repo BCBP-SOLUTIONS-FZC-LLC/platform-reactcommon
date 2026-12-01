@@ -231,7 +231,7 @@ Keys are `@bcbp-solutions-fzc-llc/frontend-sdk:storage:<namespace>:<appId>:<key>
 - **gincommon's members:** `traceId`, `errorCode`, `tenantId`, `timestamp`, `validationErrors`;
 - **`extensions`:** every other top-level member.
 
-`ProblemError` adds `typeId`: the last two path segments of an absolute `type`, `undefined` for `about:blank`. It also adds `requestId`, `synthetic` (`true` when built from the status, not a body), and `is(type)`, which compares type ids only.
+`ProblemError` adds `typeId`: the last two path segments of an absolute `type`, `undefined` for `about:blank`. It also adds `requestId`, `synthetic` (`true` when built from the status, not a body), `retryAfterSeconds` (from the `Retry-After` response header, 0 to 86400 s; `undefined` when absent or unparsable), and `is(type)`, which compares type ids only. A service's own type URIs (Workflow's `api.workflow.platform/errors/conflict`) give a type id such as `errors/conflict`, which is not `platform/conflict`: match those on `status` or `errorCode`.
 
 A body over 1 MiB, or one that isn't `application/problem+json`, is never parsed: the problem is synthesized from `typeForStatus(status)`, with the `X-Trace-ID` header as its `traceId`. The other `ApiError`s are `TimeoutError { timeoutMs, requestId }` and `NetworkError { offline, requestId }`. A caller's abort becomes `AbortedError`, which is never reported. Platform types and deny codes: [docs/problem-details/registry.md](../problem-details/registry.md).
 
@@ -288,7 +288,7 @@ The TypeScript constants (`src/internal/generated/*.ts`, one module per contract
 | `/tracing` | `initializeTracing` · `shutdownTracing` · `getTracer` · `withSpan` · `currentTraceId` · `injectTraceHeaders` · types `Tracer`, `Span`, `TracingOptions` |
 | `/logging` | `initializeLogging` · `getLogger({ mfe })` · `setRouteTemplate` · `serializeError` · types `Logger`, `LogLevel` |
 | `/metrics` | `initializeMetrics` · `getDomainMeter` · `getServiceMeter` · `startWebVitals` (no-op until Tier 1) · `InvalidMetricError` · types `Counter`, `Histogram` |
-| `/http` | `createApiClient({ baseUrl, mfe })` · `setTokenSource` · `isOnline` · `subscribeOnline` · `FORBIDDEN_REQUEST_HEADERS` · types `ApiClient`, `ApiResponse`, `RequestOptions`, `RouteTemplate`, `TokenSource` |
+| `/http` | `createApiClient({ baseUrl, mfe, auth: false })` · `openEventStream` · `setTokenSource` · `isOnline` · `subscribeOnline` · `FORBIDDEN_REQUEST_HEADERS` · types `ApiClient`, `ApiResponse`, `EventStream`, `EventStreamMessage`, `EventStreamOptions`, `EventStreamState`, `RequestOptions`, `RouteTemplate`, `StreamTicket`, `TokenSource` |
 | `/flags` | `getFlag` · `setFlagProvider` · `runtimeConfigFlagProvider` · `sessionContextFlagProvider` · `isRemoteKilled` · types `FlagProvider`, `FlagValue` |
 | `/i18n` | `initializeI18n` · `registerNamespace` · `setLocale` · `t` · `problemMessage` · `formatDate` · `formatNumber` · `formatMoney` |
 | `/auth` | `createOidcProvider` · `initializeAuth` · `getSession` · `chooseWorkspace` · `cachedWorkspace` · `rememberWorkspace` · `slugFromPath` · `isWrongWorkspace` · `signInAgain` · types `IdentityProvider`, `SessionState`, `SessionUser`, `Workspace`, `SessionContext`, `WorkspaceResolver`, `SessionContextSource` |
@@ -612,7 +612,7 @@ See ARCHITECTURE.md § Concurrency model. All shared mutable state is on the run
 | Authorization code exchange | Pending record deleted before the exchange |
 | Silent restore | Loop guard (one per tab) |
 | Reload on chunk error | Per-version sessionStorage key |
-| POST retries | Only with `retry: { unsafe: true }`; every POST carries an `Idempotency-Key` |
+| POST retries | Only with `retry: { unsafe: true }`; every POST carries an `Idempotency-Key`; PUT, PATCH and DELETE send one only when `idempotencyKey` is given |
 | Refresh-token use | Single-flight; never re-sent after an ambiguous failure; re-sent after 429 or 503 with `Retry-After` (refused unprocessed), with backoff, while the access token is valid; 502, 504 and a bare 503 are ambiguous |
 
 ### 9.3 Failure scenarios
