@@ -328,3 +328,24 @@ describe('parseProblemResponse: unreadable bodies', () => {
     expect(p.is(PlatformProblemTypes.ServiceUnavailable)).toBe(true);
   });
 });
+
+describe('Retry-After on a problem (mfe-signup handoff item 4)', () => {
+  it('reads seconds from a problem+json response', async () => {
+    const p = await parseProblemResponse(problemResponse({ type: 'about:blank', title: 'Slow down', status: 429 }, 429, { 'retry-after': '42' }));
+    expect(p.retryAfterSeconds).toBe(42);
+  });
+
+  it('reads it on a synthetic problem too, and from an HTTP-date', async () => {
+    const date = new Date(Date.now() + 30_000).toUTCString();
+    const p = await parseProblemResponse(new Response('<html>', { status: 503, headers: { 'retry-after': date } }));
+    expect(p.synthetic).toBe(true);
+    expect(p.retryAfterSeconds).toBeGreaterThanOrEqual(28);
+    expect(p.retryAfterSeconds).toBeLessThanOrEqual(30);
+  });
+
+  it('caps at one day; absent or unparsable stays undefined', async () => {
+    expect((await parseProblemResponse(new Response(null, { status: 429, headers: { 'retry-after': '999999999' } }))).retryAfterSeconds).toBe(86_400);
+    expect((await parseProblemResponse(new Response(null, { status: 429 }))).retryAfterSeconds).toBeUndefined();
+    expect((await parseProblemResponse(new Response(null, { status: 429, headers: { 'retry-after': 'soon' } }))).retryAfterSeconds).toBeUndefined();
+  });
+});
