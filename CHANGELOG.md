@@ -12,6 +12,12 @@ How this file is organised:
 
 ## [Unreleased]
 
+Not breaking. `runtime.json` no longer has to carry sign-in, remote and update-polling keys a page does not use (mfe-signup handoff, item 1).
+
+### Changed (2026-12-01 — optional runtime config blocks, from mfe-signup)
+
+- **`/config`: `auth`, `remotes` and `appUpdate` are optional**, and the five keys that had no default now have the values the SDK already fell back to elsewhere: `auth.idleTimeoutMs` 30 min, `auth.redirectPath` `/auth/callback`, `remotes.loadTimeoutMs` 10 s, `remotes.retries` 2, `appUpdate.pollIntervalMs` 5 min (`packages/frontend-sdk/src/config/schema.ts`). *Previously:* each was required, so an anonymous host page carried inert sign-in, remote and polling values. `RuntimeConfig` is unchanged (always fully populated), and `auth.signInUrl` and `auth.workspacePathPrefix` are read through `getConfig()` as before. Nothing starts on its own: omitting `remotes` or `appUpdate` loads no remote and starts no polling, because the page does not call `loadManifest` or `startVersionPolling`. Existing files stay valid. **Deploy order:** an older SDK still requires the keys, so pages run the new SDK before a file drops them. Tests: `test/unit/config/config.test.ts` ("defaults … when left out", "accepts a config without the auth, remotes and appUpdate blocks …").
+
 ## [1.0.0-alpha.10] - 2026-11-25
 
 Not breaking. A remote can ask the shell to reload the session context (`useRefreshSessionContext`, the shell's optional `refreshContext`); `<Writable>` gates mutation controls in a read-only workspace; the `navigate()` contract is written down, and the reference shell gets a navigator (below).

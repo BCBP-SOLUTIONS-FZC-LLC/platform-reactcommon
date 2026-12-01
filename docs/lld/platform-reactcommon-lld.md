@@ -730,16 +730,18 @@ The `platform_web_*` metrics (vitals, the HTTP client, remote loads, errors) are
 | `auth.workspacePathPrefix` | `/t/` | same-origin path ending with `/` |
 | `auth.clientId` | `tender-web` | OIDC client id |
 | `auth.scopes` | `["openid"]` | must include `openid` |
-| `auth.idleTimeoutMs` | — (required) | 60 000 – 8 h (the refresh token's idle lifetime) |
-| `auth.redirectPath` | — (required) | same-origin path |
+| `auth.idleTimeoutMs` | `1800000` (30 min) | 60 000 – 8 h (the refresh token's idle lifetime) |
+| `auth.redirectPath` | `/auth/callback` | same-origin path |
 | `auth.signInUrl` | none | absolute https URL in normal form (http only on a local host, and only in local, dev and test), no user info or fragment. Where users sign in (the shell's page); read by pages without a shell |
 | `flags` | `{}` | name → boolean / string / finite number |
 | `remotes.killSwitch` | `[]` | remote names |
-| `remotes.loadTimeoutMs` | — (required) | 1 000–120 000 |
-| `remotes.retries` | — (required) | 0–5 |
+| `remotes.loadTimeoutMs` | `10000` | 1 000–120 000 |
+| `remotes.retries` | `2` | 0–5 |
 | `remotes.allowedOrigins` | `[]` | exact origins |
 | `i18n.defaultLocale`, `i18n.supportedLocales` | — (required) | canonical BCP 47; the list includes the default |
-| `appUpdate.pollIntervalMs` | — (required) | 10 s – 24 h |
+| `appUpdate.pollIntervalMs` | `300000` | 10 s – 24 h |
+
+**Blocks a host page does not use.** `auth`, `remotes` and `appUpdate` may be left out (a page that never signs in, loads no remote or polls no update, such as the anonymous sign-up page): the block takes the defaults above, and `getConfig().auth.signInUrl` and `auth.workspacePathPrefix` are still read as before. Nothing starts on its own: leaving `remotes` out loads no remote and leaving `appUpdate` out starts no polling, because the page never calls `loadManifest` or `startVersionPolling`. A new required key in these blocks is a breaking change (mfe-signup handoff item 1).
 
 **The host page.** `initializeCore`, `loadRuntimeConfig` and `setRuntimeConfig` are called by the page's host: the shell, or a remote's own standalone page when no shell is present (that page is its own host). A remote's code that also runs inside a shell must not call them: it reads `tryGetConfig()`, which is the shell's config there. A standalone page that sends a signed-out user to sign in reads `tryGetConfig()?.auth.signInUrl` (mfe-dashboard's standalone log-out).
 

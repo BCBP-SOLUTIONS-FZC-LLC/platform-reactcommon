@@ -64,14 +64,42 @@ describe('RuntimeConfigSchema', () => {
 
   it.each([
     'api.baseUrl',
-    'auth.idleTimeoutMs',
-    'auth.redirectPath',
-    'remotes.loadTimeoutMs',
-    'remotes.retries',
     'i18n.defaultLocale',
-    'appUpdate.pollIntervalMs',
   ])('requires %s (no default in the design doc)', (path) => {
     expect(issuePaths(withPatch(path, undefined))).toContain(path);
+  });
+
+  // mfe-signup handoff item 1: a host page that never signs in, loads no remote and polls no update.
+  it.each([
+    ['auth.idleTimeoutMs', 1_800_000],
+    ['auth.redirectPath', '/auth/callback'],
+    ['remotes.loadTimeoutMs', 10_000],
+    ['remotes.retries', 2],
+    ['appUpdate.pollIntervalMs', 300_000],
+  ])('defaults %s to %j when left out', (path, value) => {
+    const r = parse(withPatch(path, undefined));
+    expect(r.success).toBe(true);
+    const [block, key] = path.split('.') as [string, string];
+    expect((r.data as unknown as Record<string, Record<string, unknown>>)[block]![key]).toEqual(value);
+  });
+
+  it('accepts a config without the auth, remotes and appUpdate blocks, with the same defaults', () => {
+    const { auth: _a, remotes: _r, appUpdate: _u, ...rest } = minimal();
+    const r = parse(rest);
+    expect(r.success).toBe(true);
+    expect(r.data).toEqual(parse(minimal()).data);
+  });
+
+  it('keeps reading auth.signInUrl and auth.workspacePathPrefix when auth is otherwise left out', () => {
+    const { remotes: _r, appUpdate: _u, ...rest } = minimal();
+    const r = parse({ ...rest, auth: { signInUrl: 'https://app.example.com/login', workspacePathPrefix: '/w/' } });
+    expect(r.success).toBe(true);
+    expect(r.data?.auth).toMatchObject({ signInUrl: 'https://app.example.com/login', workspacePathPrefix: '/w/', redirectPath: '/auth/callback' });
+  });
+
+  it('still rejects a wrong value in an omitted-able block', () => {
+    expect(issuePaths(withPatch('remotes.retries', 9))).toEqual(['remotes.retries']);
+    expect(issuePaths({ ...minimal(), auth: 'x' })).toEqual(['auth']);
   });
 
   it('rejects unknown keys at every level', () => {
