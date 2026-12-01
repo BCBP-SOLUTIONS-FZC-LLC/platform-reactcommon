@@ -199,19 +199,20 @@ export interface RuntimeConfig {
   readonly telemetry: { readonly otlpBaseUrl: string /* '/otel' */; readonly sampleRatio: number /* [0,1], 0.1 */;
                         readonly logLevel: 'debug'|'info'|'warn'|'error'; readonly sendSessionHeader: boolean;
                         readonly enabled: boolean /* default true; false: no trace, log or metric export at all */ };
+  // auth, remotes and appUpdate may be left out of runtime.json: each takes its defaults
   readonly auth: { readonly idpOrigin: string /* 'https://auth.bcbpsolutions.com' (IAM HLD §8.2.4) */;
                    readonly trialRealm: string /* 'trial' (shared realm) */;
                    readonly paidRealmPrefix: string /* 'tenant-': a resolved paid realm must equal `${prefix}${slug}` (sanity check) */;
                    readonly workspacePathPrefix: string /* '/t/': paid workspace URL = `/t/<slug>/…` */;
                    readonly clientId: string /* 'tender-web' */; readonly scopes: readonly string[];
-                   readonly idleTimeoutMs: number; readonly redirectPath: string;
+                   readonly idleTimeoutMs: number /* 30 min */; readonly redirectPath: string /* '/auth/callback' */;
                    readonly signInUrl?: string /* no default: the shell's sign-in URL, for pages without a shell */ };
                    // issuer = `${idpOrigin}/realms/${realm}`: one issuer per realm, never a single fixed issuer
   readonly flags: Readonly<Record<string, boolean | string | number>>;
-  readonly remotes: { readonly killSwitch: readonly string[]; readonly loadTimeoutMs: number; readonly retries: number;
+  readonly remotes: { readonly killSwitch: readonly string[]; readonly loadTimeoutMs: number /* 10 s */; readonly retries: number /* 2 */;
                       readonly allowedOrigins: readonly string[] /* exact origins besides same-origin; default [] */ };
   readonly i18n: { readonly defaultLocale: string; readonly supportedLocales: readonly string[] };
-  readonly appUpdate: { readonly pollIntervalMs: number };
+  readonly appUpdate: { readonly pollIntervalMs: number /* 5 min */ };
 }
 export class RuntimeConfigError extends Error { readonly issues: readonly { path: string; message: string }[] }
 export function loadRuntimeConfig(opts?: { url?: string /* '/config/runtime.json' */; signal?: AbortSignal }): Promise<RuntimeConfig>; // host page only (the shell, or a remote's standalone page)

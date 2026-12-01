@@ -12,7 +12,7 @@ How this file is organised:
 
 ## [Unreleased]
 
-Not breaking. Three asks from `mfe-signup`, the anonymous sign-up host page (its handoff, items 2, 4 and 5).
+Not breaking. Four asks from `mfe-signup`, the anonymous sign-up host page (its handoff, items 1, 2, 4 and 5): `runtime.json` no longer has to carry sign-in, remote and update-polling keys a page does not use; an anonymous `ApiClient`; `Retry-After` on `ProblemError`; the no-scope `getServiceMeter` documented.
 
 ### Added (2026-12-01 — anonymous host page, from mfe-signup)
 
@@ -20,7 +20,9 @@ Not breaking. Three asks from `mfe-signup`, the anonymous sign-up host page (its
 - **`/problem`: `ProblemError.retryAfterSeconds`**, from the `Retry-After` response header (seconds or HTTP-date, 0 to 86400 s), set on problem and synthetic errors; undefined when absent or unparsable. *Previously:* the header was readable only inside the client's own GET retries (`packages/frontend-sdk/src/problem/parse.ts`). Tests: `test/unit/problem/parse.test.ts` ("Retry-After on a problem").
 - **`/metrics`: `getServiceMeter` doc comment** says `{ mfe }` must name a manifest remote and that a host page with no manifest calls it with no scope after `initializeCore` (metrics named `<domain>_<serviceName>_*`). No behaviour change.
 
-Still open from the handoff: runtime config requires `auth`, `remotes` and `appUpdate` keys an anonymous host never uses (item 1); the preset's `role: 'shell'` without remotes is confirmed to emit no container only by the consumer's build (item 3).
+### Changed (2026-12-01 — optional runtime config blocks, from mfe-signup)
+
+- **`/config`: `auth`, `remotes` and `appUpdate` are optional**, and the five keys that had no default now have the values the SDK already fell back to elsewhere: `auth.idleTimeoutMs` 30 min, `auth.redirectPath` `/auth/callback`, `remotes.loadTimeoutMs` 10 s, `remotes.retries` 2, `appUpdate.pollIntervalMs` 5 min (`packages/frontend-sdk/src/config/schema.ts`). *Previously:* each was required, so an anonymous host page carried inert sign-in, remote and polling values. `RuntimeConfig` is unchanged (always fully populated), and `auth.signInUrl` and `auth.workspacePathPrefix` are read through `getConfig()` as before. Nothing starts on its own: omitting `remotes` or `appUpdate` loads no remote and starts no polling, because the page does not call `loadManifest` or `startVersionPolling`. Existing files stay valid. **Deploy order:** an older SDK still requires the keys, so pages run the new SDK before a file drops them. Tests: `test/unit/config/config.test.ts` ("defaults … when left out", "accepts a config without the auth, remotes and appUpdate blocks …").
 
 ## [1.0.0-alpha.10] - 2026-11-25
 

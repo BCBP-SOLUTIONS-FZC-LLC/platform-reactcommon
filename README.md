@@ -682,13 +682,13 @@ The SDK reads no environment variables in the browser. Its configuration is one 
 | `telemetry.otlpBaseUrl` · `sampleRatio` · `logLevel` · `sendSessionHeader` | `/otel` · `0.1` · `info` · `true` | Telemetry export |
 | `auth.idpOrigin` · `clientId` · `scopes` | `https://auth.bcbpsolutions.com` · `tender-web` · `["openid"]` | Keycloak |
 | `auth.trialRealm` · `paidRealmPrefix` · `workspacePathPrefix` | `trial` · `tenant-` · `/t/` | Workspace (realm) rules |
-| `auth.idleTimeoutMs` · `auth.redirectPath` | — (**required**) | Idle timeout (1 min – 8 h); the callback path |
+| `auth.idleTimeoutMs` · `auth.redirectPath` | `1800000` · `/auth/callback` | Idle timeout (1 min – 8 h); the callback path |
 | `auth.signInUrl` | none | Where users sign in (the shell's URL), for pages without a shell, such as a remote run standalone |
 | `flags` | `{}` | Platform flags and kill switches |
 | `remotes.killSwitch` · `allowedOrigins` | `[]` · `[]` | Remotes switched off; extra entry origins |
-| `remotes.loadTimeoutMs` · `remotes.retries` | — (**required**) | Remote loading |
+| `remotes.loadTimeoutMs` · `remotes.retries` | `10000` · `2` | Remote loading |
 | `i18n.defaultLocale` · `supportedLocales` | — (**required**) | Canonical BCP 47 tags |
-| `appUpdate.pollIntervalMs` | — (**required**) | `/version.json` polling (≥ 10 s) |
+| `appUpdate.pollIntervalMs` | `300000` | `/version.json` polling (≥ 10 s) |
 
 Build-time constant (shell): `__BUILD_VERSION__` (webpack's or Rspack's `DefinePlugin`, Rsbuild's `source.define`), passed to `initializeCore`. The environment is not a build-time constant: it comes from `runtime.json` (`environment`), so one build is promoted through every environment.
 

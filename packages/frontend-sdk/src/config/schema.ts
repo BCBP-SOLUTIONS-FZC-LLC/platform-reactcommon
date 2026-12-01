@@ -54,9 +54,9 @@ export interface RuntimeConfig {
     readonly clientId: string;
     /** OIDC scopes; must include 'openid'; default ['openid']. */
     readonly scopes: readonly string[];
-    /** SDK idle timeout; at most 8 h, the refresh token's idle lifetime (HLD §11.3). */
+    /** SDK idle timeout; at most 8 h, the refresh token's idle lifetime (HLD §11.3); default 30 min. */
     readonly idleTimeoutMs: number;
-    /** Same-origin path Keycloak redirects back to. */
+    /** Same-origin path Keycloak redirects back to; default '/auth/callback'. */
     readonly redirectPath: string;
     /**
      * Where users sign in: the shell's page, an absolute https URL (http only for localhost); no
@@ -69,7 +69,9 @@ export interface RuntimeConfig {
   readonly remotes: {
     /** Remote names that must not load; default []. */
     readonly killSwitch: readonly string[];
+    /** Per-attempt load timeout; 1 s to 2 min, default 10 s. */
     readonly loadTimeoutMs: number;
+    /** Retries after the first attempt, 0 to 5; default 2. */
     readonly retries: number;
     /** Exact origins, besides the page's own, remote entries may come from; default []. */
     readonly allowedOrigins: readonly string[];
@@ -81,7 +83,7 @@ export interface RuntimeConfig {
     readonly supportedLocales: readonly string[];
   };
   readonly appUpdate: {
-    /** How often /version.json is polled; at least 10 s. */
+    /** How often /version.json is polled; at least 10 s; default 5 min. */
     readonly pollIntervalMs: number;
   };
 }
@@ -195,7 +197,10 @@ const schema = z.strictObject({
     logLevel: z._default(z.enum(['debug', 'info', 'warn', 'error']), 'info'),
     sendSessionHeader: z._default(z.boolean(), true),
   }),
-  auth: z
+  // auth, remotes and appUpdate may be left out (a host page that never signs in, loads no remote or
+  // polls no update): the block then takes its defaults, which are the ones the SDK already used.
+  auth: z.prefault(
+    z
     .strictObject({
       idpOrigin: z._default(exactOrigin, 'https://auth.bcbpsolutions.com'),
       trialRealm: z._default(slug, 'trial'),
@@ -209,8 +214,8 @@ const schema = z.strictObject({
       ),
       clientId: z._default(pattern(/^[A-Za-z0-9._-]{1,255}$/, 'must be an OIDC client id'), 'tender-web'),
       scopes: z._default(z.array(scopeToken).check(z.refine((s: string[]) => s.includes('openid'), "must include 'openid'")), ['openid']),
-      idleTimeoutMs: intMs(60_000, 8 * HOUR_MS),
-      redirectPath: sameOriginPath,
+      idleTimeoutMs: z._default(intMs(60_000, 8 * HOUR_MS), 30 * 60_000),
+      redirectPath: z._default(sameOriginPath, '/auth/callback'),
       signInUrl: z.optional(absoluteUrl),
     })
     .check(
@@ -219,6 +224,8 @@ const schema = z.strictObject({
         path: ['trialRealm'],
       }),
     ),
+    {},
+  ),
   flags: z._default(
     z.record(
       z.string().check(z.minLength(1)),
@@ -226,12 +233,15 @@ const schema = z.strictObject({
     ),
     {},
   ),
-  remotes: z.strictObject({
-    killSwitch: z._default(z.array(mfeName), []),
-    loadTimeoutMs: intMs(1_000, 120_000),
-    retries: z.int().check(z.gte(0), z.lte(5)),
-    allowedOrigins: z._default(z.array(exactOrigin), []),
-  }),
+  remotes: z.prefault(
+    z.strictObject({
+      killSwitch: z._default(z.array(mfeName), []),
+      loadTimeoutMs: z._default(intMs(1_000, 120_000), 10_000),
+      retries: z._default(z.int().check(z.gte(0), z.lte(5)), 2),
+      allowedOrigins: z._default(z.array(exactOrigin), []),
+    }),
+    {},
+  ),
   i18n: z
     .strictObject({
       defaultLocale: canonicalLocale,
@@ -243,7 +253,7 @@ const schema = z.strictObject({
         path: ['supportedLocales'],
       }),
     ),
-  appUpdate: z.strictObject({ pollIntervalMs: intMs(10_000, 24 * HOUR_MS) }),
+  appUpdate: z.prefault(z.strictObject({ pollIntervalMs: z._default(intMs(10_000, 24 * HOUR_MS), 300_000) }), {}),
 });
 
 /** The schema of /config/runtime.json: strict (unknown keys rejected at every level), with defaults applied. */
