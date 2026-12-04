@@ -21,6 +21,7 @@ import {
   useCurrentUser,
   useFeatureFlag,
   useHasPermission,
+  useIsOperator,
   useLocale,
   useOnlineStatus,
   useReadOnly,
@@ -225,6 +226,80 @@ describe('session hooks', () => {
     }
     await render(<View />);
     expect(needed).toBe(false);
+  });
+
+  describe('operator workspace', () => {
+    const OPERATOR = { realm: 'platform', trial: false, operator: true } as const;
+    const operatorPlatform = () => {
+      platform.reset();
+      platform = createTestPlatform({ config: { auth: { operatorRealm: 'platform', operatorMfaFreshnessSeconds: 600 } as never } });
+    };
+
+    it('useIsOperator is true only for the operator workspace of an operator deployment', async () => {
+      operatorPlatform();
+      const c = controllableIdp({ status: 'authenticated', user: { sub: 'op' }, workspace: OPERATOR, expiresAt: 0 });
+      initializeAuth(c.idp);
+      let seen: boolean | undefined;
+      function View() {
+        seen = useIsOperator();
+        return null;
+      }
+      await render(<View />);
+      expect(seen).toBe(true);
+      // The flag alone is not enough: the realm must be the configured one.
+      c.set({ status: 'authenticated', user: { sub: 'op' }, workspace: { realm: 'tenant-acme', trial: false, operator: true }, expiresAt: 0 });
+      await settle();
+      expect(seen).toBe(false);
+      c.set({ status: 'authenticated', user: { sub: 'u' }, workspace: ACME, expiresAt: 0 });
+      await settle();
+      expect(seen).toBe(false);
+    });
+
+    it("useIsOperator follows the shell's workspace while the session is not authenticated", async () => {
+      operatorPlatform();
+      initializeAuth(controllableIdp({ status: 'loading' }).idp);
+      let seen: boolean | undefined;
+      function View() {
+        seen = useIsOperator();
+        return null;
+      }
+      await render(
+        <PlatformProvider shell={{ workspace: OPERATOR, locale: 'en', switchWorkspace: async () => {} }}>
+          <View />
+        </PlatformProvider>,
+      );
+      expect(seen).toBe(true);
+    });
+
+    it('useIsOperator is false when no operator realm is configured', async () => {
+      const c = controllableIdp({ status: 'authenticated', user: { sub: 'op' }, workspace: OPERATOR, expiresAt: 0 });
+      initializeAuth(c.idp);
+      let seen: boolean | undefined;
+      function View() {
+        seen = useIsOperator();
+        return null;
+      }
+      await render(<View />);
+      expect(seen).toBe(false);
+    });
+
+    it('an operator has no session context: useStepUp takes the configured window', async () => {
+      operatorPlatform();
+      const c = controllableIdp({ status: 'authenticated', user: { sub: 'op', authTime: Math.floor(Date.now() / 1000) - 900 }, workspace: OPERATOR, expiresAt: 0 });
+      initializeAuth(c.idp);
+      let stepUp: ReturnType<typeof useStepUp> | undefined;
+      let ctx: unknown = 'unset';
+      function View() {
+        stepUp = useStepUp();
+        ctx = useSessionContext();
+        return null;
+      }
+      await render(<View />);
+      expect(ctx).toBeUndefined(); // by design, not a failure
+      expect(stepUp!.needed).toBe(true);
+      await stepUp!.reauthenticate();
+      expect(c.idp.reauthenticate).toHaveBeenCalledWith(expect.objectContaining({ maxAgeSeconds: 600 }));
+    });
   });
 });
 

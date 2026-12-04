@@ -4,6 +4,7 @@
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { getSession, type IdentityProvider, type SessionContext, type SessionState, type SessionUser, type Workspace } from '../auth/index.ts';
 import { hasPermission } from '../authz/index.ts';
+import { tryGetConfig } from '../config/index.ts';
 import { getFlag, type FlagValue } from '../flags/index.ts';
 import { createApiClient, type ApiClient, type RouteTemplate } from '../http/index.ts';
 import { t } from '../i18n/index.ts';
@@ -65,6 +66,18 @@ export function useWorkspace(): Workspace | undefined {
   return s.status === 'authenticated' ? s.workspace : shell?.workspace;
 }
 
+/**
+ * True while the signed-in workspace is the platform operator realm (`auth.operatorRealm`). A UI hint only
+ * (to pick the operator screens): the gateway authorises every request, and nothing here grants a permission.
+ * An authenticated operator has no session context (P-35 is a tenant call), so `useSessionContext()` is
+ * `undefined` by design; gate operator screens with `setAuthzSubject` + `useHasPermission` / `<Can>`.
+ */
+export function useIsOperator(): boolean {
+  const w = useWorkspace();
+  const realm = tryGetConfig()?.auth.operatorRealm;
+  return w?.operator === true && realm !== undefined && w.realm === realm;
+}
+
 /** Roles, departments, plan and flags from IAM P-35; undefined until loaded. UI hints only. */
 export function useSessionContext(): SessionContext | undefined {
   return useShell()?.context;
@@ -102,7 +115,9 @@ export function useReadOnly(): boolean {
 export function useStepUp(): { needed: boolean; reauthenticate(): Promise<void> } {
   const ctx = useSessionContext();
   useSession(); // re-evaluate after a new login
-  const window = ctx?.mfaFreshnessSeconds;
+  // A tenant's window comes from its session context; an operator has none, so the config's default.
+  const operator = useIsOperator();
+  const window = ctx?.mfaFreshnessSeconds ?? (operator ? tryGetConfig()?.auth.operatorMfaFreshnessSeconds : undefined);
   const needed = window !== undefined && identityProvider()?.needsStepUp(window) === true;
   // The MFA window lapses while the page stays open: look again every 15 s until it has.
   const [, recheck] = useReducer((n: number) => n + 1, 0);

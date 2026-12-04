@@ -21,6 +21,11 @@ export interface Workspace {
   readonly slug?: string;
   /** Trial only, from PUB-1; optional (IAM may remove it, OQ-10). Used only by isWrongWorkspace after login. */
   readonly tenantIdHint?: string;
+  /**
+   * The platform operator realm (`auth.operatorRealm`): not a tenant, so no slug, never cached, never in a
+   * `/t/<slug>/` URL, and no `tenant_id`. A UI signal only: the gateway authorises every request.
+   */
+  readonly operator?: boolean;
 }
 
 /** What the gateway knows and the browser cannot see (roles, departments, plan, flags). UI hints only. */
