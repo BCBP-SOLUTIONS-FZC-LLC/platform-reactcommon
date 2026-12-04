@@ -263,6 +263,8 @@ export default defineConfig({ plugins: [pluginReact(), pluginPlatform({ role: 's
 
 With Rsbuild, don't set its `moduleFederation` option: it adds Rspack's v2 Module Federation, which the platform's shells and remotes don't speak (the plugin refuses it).
 
+**A standalone page** (a host page that is not web-shell and loads no remote, such as the anonymous sign-up page) uses `role: 'shell'` with no `remotes`. This is a supported setup: the build emits no federation container (no `remoteEntry.js`, no `__platform_mfe_*` global) and keeps the preset's protections (hashed assets under `/assets/`, sha384 on every lazy chunk and on the HTML's scripts and stylesheets, the `platform-webpack` Trusted Types policy, hidden source maps). `test/unit/webpack-preset/standalone-page.test.ts` builds one with webpack, Rspack and Rsbuild and pins it. There is no `role: 'app'`.
+
 ### 3. Remote
 
 ```tsx
