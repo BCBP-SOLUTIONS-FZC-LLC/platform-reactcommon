@@ -12,6 +12,10 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Security (2026-12-04 — dependency)
+
+- **`dompurify` raised to ^3.5.1** (was ^3.4.17), for GHSA-hrxw-jjj6-2g2j (high) and GHSA-qm7q-q8h9-jg8q (moderate): a `SAFE_FOR_TEMPLATES` bypass. `pnpm audit --prod` is clean again; the *Vulnerability check* step had failed on it. Not breaking.
+
 Not breaking. Two SDK-side fixes from checking the SDK against the Workflow services.
 
 ### Added (2026-12-01 — Workflow alignment)
