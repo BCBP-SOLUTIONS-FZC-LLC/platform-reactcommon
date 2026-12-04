@@ -206,7 +206,10 @@ export interface RuntimeConfig {
                    readonly workspacePathPrefix: string /* '/t/': paid workspace URL = `/t/<slug>/…` */;
                    readonly clientId: string /* 'tender-web' */; readonly scopes: readonly string[];
                    readonly idleTimeoutMs: number /* 30 min */; readonly redirectPath: string /* '/auth/callback' */;
-                   readonly signInUrl?: string /* no default: the shell's sign-in URL, for pages without a shell */ };
+                   readonly signInUrl?: string /* no default: the shell's sign-in URL, for pages without a shell */;
+                   readonly operatorRealm?: string /* no default: the platform operator realm; set = an operator deployment (tenant workspaces refused) */;
+                   readonly operatorClientId?: string /* default clientId */;
+                   readonly operatorMfaFreshnessSeconds?: number /* no default: the operator's step-up window */ };
                    // issuer = `${idpOrigin}/realms/${realm}`: one issuer per realm, never a single fixed issuer
   readonly flags: Readonly<Record<string, boolean | string | number>>;
   readonly remotes: { readonly killSwitch: readonly string[]; readonly loadTimeoutMs: number /* 10 s */; readonly retries: number /* 2 */;

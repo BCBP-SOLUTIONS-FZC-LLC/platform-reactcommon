@@ -98,6 +98,9 @@ export function useFeatureFlag<T extends FlagValue>(key: string, fallback: T): T
 export function useHasPermission(action: string, resource: string): boolean;
 
 // @public
+export function useIsOperator(): boolean;
+
+// @public
 export function useLocale(): {
     locale: string;
     dir: 'ltr' | 'rtl';

@@ -63,6 +63,20 @@ export interface RuntimeConfig {
      * default. For pages without a shell, e.g. a remote run standalone, to send a signed-out user there.
      */
     readonly signInUrl?: string | undefined;
+    /**
+     * Platform operator realm; no default. Set, this deployment is the operator one: every sign-in goes to this
+     * realm (never a tenant's, never PUB-1, no slug, no cached workspace, no `/t/<slug>/` URL), and a tenant
+     * Workspace is refused. Unset, operator mode is off and an operator Workspace is refused. It can never equal
+     * `trialRealm` or start with `paidRealmPrefix`.
+     */
+    readonly operatorRealm?: string | undefined;
+    /** OIDC client for the operator realm; default `clientId`. */
+    readonly operatorClientId?: string | undefined;
+    /**
+     * The step-up window for an operator, in seconds (1 to 86400); no default. IAM's session context carries
+     * `mfaFreshnessSeconds` for tenants only, so an operator has no step-up window unless this is set.
+     */
+    readonly operatorMfaFreshnessSeconds?: number | undefined;
   };
   /** Platform flags (kill switches, rollout). Names are opaque; default {}. */
   readonly flags: Readonly<Record<string, boolean | string | number>>;
@@ -217,12 +231,25 @@ const schema = z.strictObject({
       idleTimeoutMs: z._default(intMs(60_000, 8 * HOUR_MS), 30 * 60_000),
       redirectPath: z._default(sameOriginPath, '/auth/callback'),
       signInUrl: z.optional(absoluteUrl),
+      operatorRealm: z.optional(slug),
+      operatorClientId: z.optional(pattern(/^[A-Za-z0-9._-]{1,255}$/, 'must be an OIDC client id')),
+      operatorMfaFreshnessSeconds: z.optional(intMs(1, 86_400)),
     })
     .check(
       z.refine((a: { trialRealm: string; paidRealmPrefix: string }) => !a.trialRealm.startsWith(a.paidRealmPrefix), {
         message: 'trialRealm must not start with paidRealmPrefix, or a trial realm would look like a paid one',
         path: ['trialRealm'],
       }),
+      z.refine(
+        (a: { operatorRealm?: string | undefined; trialRealm: string; paidRealmPrefix: string }) =>
+          a.operatorRealm === undefined ||
+          (a.operatorRealm !== a.trialRealm && !a.operatorRealm.startsWith(a.paidRealmPrefix) && a.operatorRealm !== 'anon' && a.operatorRealm !== 'master'),
+        {
+          message:
+            "operatorRealm must not equal trialRealm, start with paidRealmPrefix, or be 'anon' (the anonymous storage namespace) or 'master' (Keycloak's admin realm)",
+          path: ['operatorRealm'],
+        },
+      ),
     ),
     {},
   ),

@@ -66,8 +66,16 @@ export function initializeAuth(p: IdentityProvider): TokenSource;
 export function isWrongWorkspace(w: Workspace, user: SessionUser): boolean;
 
 // @public
+export function operatorWorkspace(cfg: RuntimeConfig['auth']): Workspace | undefined;
+
+// @public
 export function rememberWorkspace(w: Workspace & {
     slug: string;
+}): void;
+
+// @public
+export function rememberWorkspace(w: Workspace & {
+    operator: true;
 }): void;
 
 // @public
@@ -148,6 +156,7 @@ export function slugFromPath(pathname: string, cfg: RuntimeConfig['auth']): stri
 
 // @public
 export interface Workspace {
+    readonly operator?: boolean;
     // (undocumented)
     readonly realm: string;
     // (undocumented)

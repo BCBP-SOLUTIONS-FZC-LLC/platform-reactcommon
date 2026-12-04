@@ -12,7 +12,7 @@ import { swapFlagProvider } from '../internal/flag-provider.ts';
 import { getRuntime } from '../internal/runtime.ts';
 import { rotateSessionId } from '../internal/session.ts';
 import type { IdentityProvider, SessionState, SessionUser, Workspace, WorkspaceResolver } from './types.ts';
-import { RESTORE_PROBE_TIMEOUT_MS, cachedWorkspace, confirmPaid, isSlug, resolveSlug, slugFromPath } from './workspace.ts';
+import { RESTORE_PROBE_TIMEOUT_MS, cachedWorkspace, confirmPaid, isSlug, operatorWorkspace, resolveSlug, slugFromPath, workspaceFitsMode } from './workspace.ts';
 
 type Reason = 'step-up' | 'restore' | 'login' | 'switch';
 type Settled = Extract<SessionState, { status: 'authenticated' | 'anonymous' }>;
@@ -322,6 +322,18 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
   // before the silent restore). Every other realm comes from a Workspace chooseWorkspace checked.
   const issuer = (realm: string) => `${cfg.idpOrigin}/realms/${encodeURIComponent(realm)}`;
   const endpoint = (realm: string, path: 'auth' | 'token' | 'logout') => `${issuer(realm)}/protocol/openid-connect/${path}`;
+  /** The OIDC client of `w`'s realm: `operatorClientId` for the operator realm, else `clientId`. */
+  const clientIdFor = (w: Workspace) => (w.operator === true ? (cfg.operatorClientId ?? cfg.clientId) : cfg.clientId);
+  /** A Workspace this deployment may sign in to (workspaceFitsMode): refused before anything is dropped or redirected. */
+  const assertFits = (w: Workspace | undefined): void => {
+    if (!w || !workspaceFitsMode(w, cfg)) {
+      throw new TypeError(
+        cfg.operatorRealm === undefined
+          ? 'an operator Workspace needs auth.operatorRealm in the runtime config'
+          : 'this is an operator deployment (auth.operatorRealm is set): sign in to the operator Workspace only',
+      );
+    }
+  };
   const redirectUri = () => `${globalThis.location?.origin ?? ''}${cfg.redirectPath}`;
 
   let state: SessionState = { status: 'loading' };
@@ -508,8 +520,8 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
     if (!c) return 'not a JWT';
     if (c.iss !== issuer(w.realm)) return 'iss';
     const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
-    if (!aud.includes(cfg.clientId)) return 'aud';
-    if (c.azp !== undefined && c.azp !== cfg.clientId) return 'azp';
+    if (!aud.includes(clientIdFor(w))) return 'aud';
+    if (c.azp !== undefined && c.azp !== clientIdFor(w)) return 'azp';
     // Refreshed ID tokens may omit the nonce; when present it must be the original one.
     if (c.nonce !== nonce && !(sub !== undefined && c.nonce === undefined)) return 'nonce';
     if (typeof c.iat !== 'number' || !Number.isFinite(c.iat)) return 'iat';
@@ -579,12 +591,13 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
     if (!w || typeof w.realm !== 'string' || !REALM.test(w.realm) || typeof w.trial !== 'boolean') {
       throw new TypeError(`login needs a Workspace with a valid realm, got ${JSON.stringify(w?.realm)}`);
     }
+    assertFits(w);
     const now = internals.now();
     const record: PendingLogin = {
       state: randomToken(16),
       codeVerifier: randomToken(32),
       nonce: randomToken(16),
-      workspace: { realm: w.realm, trial: w.trial, ...(w.slug ? { slug: w.slug } : {}), ...(w.tenantIdHint ? { tenantIdHint: w.tenantIdHint } : {}) },
+      workspace: { realm: w.realm, trial: w.trial, ...(w.operator === true ? { operator: true } : {}), ...(w.slug ? { slug: w.slug } : {}), ...(w.tenantIdHint ? { tenantIdHint: w.tenantIdHint } : {}) },
       returnUrl: safeReturnUrl(o.returnUrl ?? currentUrl()),
       reason: o.reason,
       createdAt: now,
@@ -602,7 +615,7 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
     }
     const params = new URLSearchParams({
       response_type: 'code',
-      client_id: cfg.clientId,
+      client_id: clientIdFor(w),
       redirect_uri: redirectUri(),
       scope: cfg.scopes.join(' '),
       state: record.state,
@@ -708,7 +721,7 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
     let body: TokenResponse;
     const leaving = watchLeaving();
     try {
-      res = await tokenRequest(w.realm, { grant_type: 'refresh_token', refresh_token: t.refresh, client_id: cfg.clientId });
+      res = await tokenRequest(w.realm, { grant_type: 'refresh_token', refresh_token: t.refresh, client_id: clientIdFor(w) });
       body = (await res.json().catch(() => ({}))) as TokenResponse;
     } catch (e) {
       if (tokens !== t) return false;
@@ -820,6 +833,10 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
       setState(s);
       return s;
     };
+    if (!workspaceFitsMode(w, cfg)) {
+      log().error('sign-in callback rejected: the workspace does not fit this deployment', { realm: w.realm });
+      return anonymous('none');
+    }
     if (params.get('iss') !== issuer(w.realm)) {
       log().error('sign-in callback rejected: iss does not match the realm', { realm: w.realm });
       return anonymous('none');
@@ -850,7 +867,7 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
         code,
         code_verifier: record.codeVerifier,
         redirect_uri: redirectUri(),
-        client_id: cfg.clientId,
+        client_id: clientIdFor(w),
       });
       const body = (await res.json().catch(() => ({}))) as TokenResponse;
       if (!res.ok) throw new Error(`token endpoint answered ${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim());
@@ -908,13 +925,16 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
       return s;
     };
     if (signedOut || flag('session', RESTORE_MARK_KEY) || !loc) return anonymous();
+    const operator = operatorWorkspace(cfg);
     const slug = slugFromPath(loc.pathname, cfg);
     // A slug with no cache entry skips the restore: never another cached workspace under this URL.
-    const saved = slug !== undefined ? cachedWorkspace(slug) : cachedWorkspace();
+    // An operator deployment restores the operator realm only and never reads the tenant cache.
+    const cached = operator ? undefined : slug !== undefined ? cachedWorkspace(slug) : cachedWorkspace();
+    const saved: Workspace | undefined = operator ?? cached;
     // A saved paid realm may have been deleted (a reverted conversion, an offboarded tenant), and the
     // prompt=none redirect would then end on Keycloak's 404 page: probed first (confirmPaid).
     // Every reload waits for this, so each probe is bounded at RESTORE_PROBE_TIMEOUT_MS (1.5 s), not 3 s.
-    const w = saved && !saved.trial ? await confirmPaid({ cached: saved, resolver, cfg, probeTimeoutMs: RESTORE_PROBE_TIMEOUT_MS }) : saved;
+    const w = cached && !cached.trial ? await confirmPaid({ cached, resolver, cfg, probeTimeoutMs: RESTORE_PROBE_TIMEOUT_MS }) : saved;
     // Another tab signed out during that wait (up to 1.5 s + 1.5 s + 5 s: two probes, then PUB-1): never restore over it, as the callback
     // path does after its PUB-1 re-check. Another tab switched workspace: the saved entry is stale.
     if (signedOutElsewhere || flag('local', SIGNED_OUT_KEY)) {
@@ -967,7 +987,7 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
       // POSTed (OIDC RP-Initiated Logout §2): the ID token, with the user's name and email, never goes in a URL.
       internals.post(endpoint(w.realm, 'logout'), {
         ...(idToken ? { id_token_hint: idToken } : {}),
-        client_id: cfg.clientId,
+        client_id: clientIdFor(w),
         post_logout_redirect_uri: `${globalThis.location?.origin ?? ''}/`,
       });
     },
@@ -982,6 +1002,7 @@ export function createOidcProvider(cfg: RuntimeConfig['auth'], resolver: Workspa
     refresh,
 
     async switchWorkspace(w, o) {
+      assertFits(w); // before the session is dropped
       // The current realm: the signed-in one, else the one an anonymous or expired state names.
       const current = workspace ?? (state.status === 'anonymous' || state.status === 'expired' ? state.workspace : undefined);
       restoring = false;
