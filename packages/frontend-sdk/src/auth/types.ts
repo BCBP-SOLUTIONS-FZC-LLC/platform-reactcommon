@@ -2,6 +2,11 @@
 
 /** From the ID token only: `sub`, profile claims, `auth_time`, and `tenant_id` (trial realm only). No roles: the JWT has none. */
 export interface SessionUser {
+  /**
+   * The IAM user ID: the gateway sets `x-user-id` to this JWT `sub`, unmodified (IAM authz-enrichment LLD,
+   * header table), so it is the value of `user_id` in assignments and of an `assignee_user_id` filter.
+   * Never send it as a header yourself (`x-user-id` is forbidden to remotes).
+   */
   readonly sub: string;
   readonly name?: string;
   readonly email?: string;

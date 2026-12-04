@@ -115,6 +115,20 @@ describe('session hooks', () => {
     expect(container.textContent).toBe('expired|-|-');
   });
 
+  it('useCurrentUser().sub is the IAM user ID, passed through unchanged (the gateway sends the same value as x-user-id)', async () => {
+    const iamUserId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
+    const c = controllableIdp({ status: 'authenticated', user: { sub: iamUserId }, workspace: ACME, expiresAt: 0 });
+    initializeAuth(c.idp);
+    function View() {
+      return <p>{useCurrentUser()?.sub}</p>;
+    }
+    const { container } = await render(<View />);
+    expect(container.textContent).toBe(iamUserId);
+    const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    await settle(() => c.set({ status: 'authenticated', user: { sub: other }, workspace: ACME, expiresAt: 0 }));
+    expect(container.textContent).toBe(other);
+  });
+
   it('PlatformProvider supplies the shell user, workspace and session context', async () => {
     const c = controllableIdp({ status: 'loading' });
     initializeAuth(c.idp);
