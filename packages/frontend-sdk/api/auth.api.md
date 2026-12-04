@@ -126,7 +126,6 @@ export interface SessionUser {
     readonly email?: string;
     // (undocumented)
     readonly name?: string;
-    // (undocumented)
     readonly sub: string;
     // (undocumented)
     readonly tenantId?: string;
