@@ -22,6 +22,10 @@ Not breaking for tenant deployments: a `runtime.json` without `auth.operatorReal
 
 **Deploy order:** an older SDK refuses the new config keys, so the shell upgrades first, then remotes. **Open (with IAM and web-shell):** the operator's `mfaFreshnessSeconds` source (the config key is the interim), and whether the separate operator origin needs a CSP-builder change (none made here).
 
+### Changed (2026-12-04 — `SessionUser.sub` documented as the IAM user ID)
+
+- **Documentation only.** `SessionUser.sub` (`packages/frontend-sdk/src/auth/types.ts`) now says it is the IAM user ID: the gateway sets `x-user-id` to the JWT `sub` unmodified (IAM authz-enrichment LLD). Answers the Workflow task-list handoff (item 2): remotes filter `assignee_user_id` with `useCurrentUser().sub`; no new field is needed. IAM has not yet confirmed it in writing for paid and trial workspaces; until it does, treat this as the documented contract, not a tested one. Test: `useCurrentUser().sub` passes through unchanged (`test/unit/react/react.test.tsx`).
+
 ### Security (2026-12-04 — dependency)
 
 - **`dompurify` raised to ^3.5.1** (was ^3.4.17), for GHSA-hrxw-jjj6-2g2j (high) and GHSA-qm7q-q8h9-jg8q (moderate): a `SAFE_FOR_TEMPLATES` bypass. `pnpm audit --prod` is clean again; the *Vulnerability check* step had failed on it. Not breaking.
