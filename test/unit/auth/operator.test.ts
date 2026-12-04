@@ -89,6 +89,8 @@ describe('auth.operatorRealm in the config', () => {
     ['a realm that starts with a custom paidRealmPrefix', { paidRealmPrefix: 'org-', operatorRealm: 'org-platform' }],
     ["the anonymous storage namespace", { operatorRealm: 'anon' }],
     ["Keycloak's admin realm", { operatorRealm: 'master' }],
+    ['an operator client id that is not an OIDC client id', { operatorRealm: 'platform', operatorClientId: 'bad id!' }],
+    ['a window above 24 hours', { operatorRealm: 'platform', operatorMfaFreshnessSeconds: 86_401 }],
     ['a realm that is not slug-shaped', { operatorRealm: '../x' }],
     ['a window of 0 seconds', { operatorRealm: 'platform', operatorMfaFreshnessSeconds: 0 }],
   ])('refuses %s', (_name, auth) => {
@@ -147,6 +149,41 @@ describe('sign-in to the operator realm', () => {
     const state = await provider(cfg).init();
     expect(state).toMatchObject({ status: 'anonymous', reason: 'none' });
     expect(kc.requests).toHaveLength(0); // the code was never exchanged
+  });
+
+  it('rejects an ID token whose aud is not the operator client', async () => {
+    const cfg = use({ operatorRealm: 'platform', operatorClientId: OP_CLIENT });
+    const page = new FakePage('/');
+    page.install();
+    await provider(cfg).login({ workspace: OPERATOR });
+    page.url = new URL(kc.approve(page.assigned.at(-1)!, { claims: { aud: 'tender-web', azp: 'tender-web' } }));
+    expect(await provider(cfg).init()).toMatchObject({ status: 'anonymous', reason: 'none' });
+  });
+
+  it('a silent restore answered login_required names the operator workspace, never a tenant one', async () => {
+    const cfg = use({ operatorRealm: 'platform', operatorClientId: OP_CLIENT });
+    const page = new FakePage('/');
+    page.install();
+    void provider(cfg).init();
+    await flush(() => page.assigned.length > 0);
+    page.url = new URL(kc.deny(page.assigned.at(-1)!, 'login_required'));
+    expect(await provider(cfg).init()).toEqual({ status: 'anonymous', reason: 'login-required', workspace: OPERATOR });
+    expect(resolver.resolve).not.toHaveBeenCalled();
+  });
+
+  it('a session the server ended expires with the operator workspace, as for a tenant', async () => {
+    const cfg = use({ operatorRealm: 'platform', operatorClientId: OP_CLIENT });
+    const { idp } = await signInOperator(cfg, new FakePage('/'));
+    kc.sessionRevoked = true;
+    expect(await idp.refresh()).toBe(false);
+    expect(idp.getState()).toEqual({ status: 'expired', workspace: OPERATOR, serverEnded: true, idle: false });
+  });
+
+  it('the idle timeout expires an operator session', async () => {
+    const cfg = use({ operatorRealm: 'platform', operatorClientId: OP_CLIENT });
+    const { idp } = await signInOperator(cfg, new FakePage('/'));
+    await vi.advanceTimersByTimeAsync(1_800_000 + 15_000);
+    expect(idp.getState()).toEqual({ status: 'expired', workspace: OPERATOR, serverEnded: false, idle: true });
   });
 
   it('signs out of the operator realm with the operator client', async () => {
@@ -227,6 +264,25 @@ describe('operator and tenant sessions stay apart', () => {
     page.url = new URL(kc.approve(page.assigned.at(-1)!));
     const state = await provider(cfg).init();
     expect(state).toMatchObject({ status: 'anonymous', reason: 'none' });
+    expect(kc.requests).toHaveLength(0);
+  });
+
+  it('a record flagged operator but naming another realm is rejected on an operator deployment', async () => {
+    const cfg = use({ operatorRealm: 'platform', operatorClientId: OP_CLIENT });
+    const page = new FakePage('/');
+    page.install();
+    await provider(cfg).login({ workspace: OPERATOR });
+    const authorizeUrl = page.assigned.at(-1)!;
+    for (let i = 0; i < page.session.length; i++) {
+      const key = page.session.key(i)!;
+      if (!key.startsWith(PENDING_PREFIX)) continue;
+      const record = JSON.parse(page.session.getItem(key)!) as { workspace: { realm: string } };
+      record.workspace.realm = 'tenant-acme'; // operator: true stays
+      page.session.setItem(key, JSON.stringify(record));
+    }
+    page.url = new URL(kc.approve(authorizeUrl));
+    expect(await provider(cfg).init()).toMatchObject({ status: 'anonymous', reason: 'none' });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('does not fit this deployment'), expect.anything());
     expect(kc.requests).toHaveLength(0);
   });
 

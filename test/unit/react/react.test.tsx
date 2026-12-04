@@ -255,6 +255,22 @@ describe('session hooks', () => {
       expect(seen).toBe(false);
     });
 
+    it("useIsOperator follows the shell's workspace while the session is not authenticated", async () => {
+      operatorPlatform();
+      initializeAuth(controllableIdp({ status: 'loading' }).idp);
+      let seen: boolean | undefined;
+      function View() {
+        seen = useIsOperator();
+        return null;
+      }
+      await render(
+        <PlatformProvider shell={{ workspace: OPERATOR, locale: 'en', switchWorkspace: async () => {} }}>
+          <View />
+        </PlatformProvider>,
+      );
+      expect(seen).toBe(true);
+    });
+
     it('useIsOperator is false when no operator realm is configured', async () => {
       const c = controllableIdp({ status: 'authenticated', user: { sub: 'op' }, workspace: OPERATOR, expiresAt: 0 });
       initializeAuth(c.idp);
