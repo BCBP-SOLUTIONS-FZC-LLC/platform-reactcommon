@@ -38,10 +38,48 @@ export function createApiClient(opts?: {
 }): ApiClient;
 
 // @public (undocumented)
+export interface EventStream {
+    close(): void;
+    // (undocumented)
+    readonly state: EventStreamState;
+}
+
+// @public (undocumented)
+export interface EventStreamMessage {
+    readonly data: string;
+    readonly id: string | undefined;
+    readonly type: string;
+}
+
+// @public (undocumented)
+export interface EventStreamOptions {
+    events: readonly string[];
+    mintTicket: () => Promise<StreamTicket>;
+    onError?: (e: unknown, willRetry: boolean) => void;
+    // (undocumented)
+    onMessage: (m: EventStreamMessage) => void;
+    onResync?: () => void;
+    // (undocumented)
+    onStateChange?: (s: EventStreamState) => void;
+    query?: {
+        ticket?: string;
+        lastEventId?: string;
+    };
+    signal?: AbortSignal;
+    url: string;
+}
+
+// @public (undocumented)
+export type EventStreamState = 'connecting' | 'open' | 'closed';
+
+// @public (undocumented)
 export const FORBIDDEN_REQUEST_HEADERS: readonly ["x-user-id", "x-tenant-id", "x-tenant-roles", "x-departments", "x-plan", "x-feature-flags", "x-residency-mode", "x-auth-time"];
 
 // @public
 export function isOnline(): boolean;
+
+// @public
+export function openEventStream(o: EventStreamOptions): EventStream;
 
 // @public (undocumented)
 export interface RequestOptions<B = unknown> {
@@ -67,6 +105,13 @@ export type RouteTemplate = `/${string}`;
 
 // @public
 export function setTokenSource(t: TokenSource): void;
+
+// @public
+export interface StreamTicket {
+    readonly expiresInSeconds: number;
+    // (undocumented)
+    readonly ticket: string;
+}
 
 // @public
 export function subscribeOnline(l: (online: boolean) => void): () => void;

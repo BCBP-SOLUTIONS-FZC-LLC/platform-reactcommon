@@ -9,9 +9,14 @@ export function isExactOrigin(value: string): boolean {
   }
 }
 
-/** A same-origin absolute path: no scheme, no '//', no '\', no whitespace, query or fragment. */
+/** A same-origin absolute path: no scheme, no '//', no '\', no whitespace, query or fragment, no dot segments, no control characters. */
 export function isSameOriginPath(value: string): boolean {
-  return typeof value === 'string' && /^\/(?!\/)[^\s?#\\]*$/.test(value);
+  return (
+    typeof value === 'string' &&
+    /^\/(?!\/)[^\s?#\\]*$/.test(value) &&
+    !value.split('/').some((segment) => segment === '.' || segment === '..') &&
+    !/[\p{Cc}]/u.test(value)
+  );
 }
 
 /**

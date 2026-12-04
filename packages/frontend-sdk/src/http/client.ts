@@ -40,7 +40,11 @@ export interface RequestOptions<B = unknown> {
   timeoutMs?: number;
   /** Retries after the first attempt (default 2, at most 5); POST retries only with unsafe: true. false disables. */
   retry?: false | { attempts?: number; unsafe?: boolean };
-  /** POST only; default a new UUID per logical call, reused across its retries. */
+  /**
+   * Sent as Idempotency-Key. POST: default a new UUID per logical call, reused across its retries. PUT, PATCH and
+   * DELETE: sent only when given (a service such as Workflow Definition takes the key on them); never generated.
+   * GET: ignored.
+   */
   idempotencyKey?: string;
   /** GET only, default true: identical concurrent GETs share one request. */
   dedupe?: boolean;
@@ -504,7 +508,7 @@ function startCall(method: Method, template: RouteTemplate, o: RequestOptions, b
     url,
     o,
     requestId: newRequestId(),
-    idempotencyKey: method === 'POST' ? (o.idempotencyKey ?? newRequestId()) : undefined,
+    idempotencyKey: method === 'POST' ? (o.idempotencyKey ?? newRequestId()) : method === 'GET' ? undefined : o.idempotencyKey,
     mfe,
     span,
   };

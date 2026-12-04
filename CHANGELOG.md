@@ -12,6 +12,19 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Security (2026-12-04 — dependency)
+
+- **`dompurify` raised to ^3.5.1** (was ^3.4.17), for GHSA-hrxw-jjj6-2g2j (high) and GHSA-qm7q-q8h9-jg8q (moderate): a `SAFE_FOR_TEMPLATES` bypass. `pnpm audit --prod` is clean again; the *Vulnerability check* step had failed on it. Not breaking.
+
+Not breaking. Two SDK-side fixes from checking the SDK against the Workflow services.
+
+### Added (2026-12-01 — Workflow alignment)
+
+- **`/http`: `openEventStream`**, a ticketed SSE stream (`packages/frontend-sdk/src/http/stream.ts`). Workflow's Stream Gateway serves `GET /api/v1/stream` outside the gateway's JWT chain, so a browser `EventSource` (which cannot send `Authorization`) opens it with a short-lived ticket in the query, minted by an ordinary authenticated call you pass as `mintTicket`. The helper delivers the named events you list, calls `onResync` for the server's `resync-required` frame, and on an error closes, waits (1 s to 30 s, jittered, a 429's `Retry-After` honoured), takes a fresh ticket (the previous one while it is valid) and reconnects with `last_event_id`; a 401 or 403 from the mint ends the stream. The ticket is never logged (URL queries are stripped from logs). The URL must be a same-origin path without dot segments (`isSameOriginPath` now refuses `.` and `..` segments and control characters everywhere it is used, as the config schema already did). A stream whose connection keeps failing is retried without limit (backoff capped at 30 s, `onError` each time): call `close()` to stop. *Previously:* each remote would have written its own. Tests: `test/unit/http/stream.test.ts`.
+- **`/http`: `Idempotency-Key` on PUT, PATCH and DELETE** when `idempotencyKey` is passed (Workflow Definition takes it on `PUT` and `DELETE …/draft`, and on `DELETE /modules/{id}` and `/starters/{id}`). *Previously:* it was sent on POST only, and a key passed to another method was dropped. It is never generated for them. Tests: `test/unit/http/http.test.ts` ("sends Idempotency-Key on PUT, PATCH and DELETE only when given …").
+
+Not fixed here, because the code is in the Workflow repos: their problem `type` URIs (`api.workflow.platform/errors/…`, `errors.bcbp.io/execution/…`) do not match the SDK's `platform/<name>` type ids, and Execution and Stream Gateway are on platform-gincommon v1.6.0 while the SDK is pinned to v2.3.0.
+
 Not breaking. Five asks from `mfe-signup`, the anonymous sign-up host page (its handoff, items 1 to 5): `runtime.json` no longer has to carry sign-in, remote and update-polling keys a page does not use; an anonymous `ApiClient`; `Retry-After` on `ProblemError`; the no-scope `getServiceMeter` documented; and `role: 'shell'` without remotes confirmed as a supported standalone preset setup.
 
 ### Added (2026-12-01 — anonymous host page, from mfe-signup)

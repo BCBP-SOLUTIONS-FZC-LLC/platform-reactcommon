@@ -130,7 +130,7 @@
     "@opentelemetry/sdk-metrics": "^3.0.0",
     "@opentelemetry/sdk-trace": "^3.0.0",
     "@types/trusted-types": "^2.0.7",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "zod": "^4.6.7"
   },
   "publishConfig": {
