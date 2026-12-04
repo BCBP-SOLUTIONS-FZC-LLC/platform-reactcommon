@@ -12,6 +12,10 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Changed (2026-12-05 — a flaky e2e test: diagnostics and a retry)
+
+- **Tests only; no package change.** `test/e2e/shell.test.tsx` "the session context retries are bounded" failed twice on the React 19.0.0 floor job (the page was empty at the wait on the input) and could not be reproduced locally, at React 19.0.0 or the latest 19.x, in 12 runs of the test and 8 of the file under CPU load. `until()` now logs how many turns it ran, the real time at turn 200, the time spent and the pending fake timers when it gives up (also on an attempt that is retried), and that one test retries twice. Remove the retry once a failure's log names the cause.
+
 ## [1.0.0-alpha.11] - 2026-12-04
 
 Not breaking for tenant deployments: a `runtime.json` without `auth.operatorRealm` behaves as before. From the operator handoff (`reactcommon-operator-handoff.md`): web-shell's `mfe-operator` remote needs a platform operator to sign in to the platform realm.

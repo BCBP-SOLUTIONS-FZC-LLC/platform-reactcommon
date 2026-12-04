@@ -86,7 +86,11 @@ async function until(done: () => boolean): Promise<void> {
   // Sign in redirect "never" came), and more page time would fire timers the test did not ask for.
   const start = process.hrtime.bigint();
   const realMs = () => Number(process.hrtime.bigint() - start) / 1e6;
+  let turns = 0;
+  let turnsRealMs = 0; // real time when the 200th turn finished: how much of the 2 s was left for the held clock
   for (let i = 0; i < 200 || realMs() < 2_000; i++) {
+    turns = i + 1;
+    if (i === 200) turnsRealMs = realMs();
     await act(async () => {
       await new Promise((r) => setImmediate(r));
       if (i < 200) await vi.advanceTimersByTimeAsync(25);
@@ -94,7 +98,11 @@ async function until(done: () => boolean): Promise<void> {
     if (bootError) throw bootError;
     if (done()) return;
   }
-  throw new Error(`the page never reached the expected state; it shows: ${document.body.innerHTML}`);
+  // Printed before the throw so a test that retries and then passes still leaves it in the CI log
+  // (the React floor job's "session context retries are bounded" failed twice, not locally reproducible).
+  const diagnostics = { turns, realMsAtTurn200: Math.round(turnsRealMs), realMsTotal: Math.round(realMs()), pendingFakeTimers: vi.getTimerCount(), fakeNow: Date.now() };
+  console.warn(`until() gave up: ${JSON.stringify(diagnostics)}`);
+  throw new Error(`the page never reached the expected state (${JSON.stringify(diagnostics)}); it shows: ${document.body.innerHTML}`);
 }
 
 /** A few turns of the event loop, for what needs no condition. */
@@ -450,7 +458,9 @@ describe('the reference shell', () => {
     expect(page.assigned).toEqual(['/t/globex/']);
   });
 
-  it('the session context retries are bounded: 3 more tries, then the page stays deny-all', async () => {
+  // retry: 2 while the React floor job's rare failure (an empty page at the wait on the input) is diagnosed;
+  // `until()` logs its state when it gives up, so a retried failure still shows in the CI log.
+  it('the session context retries are bounded: 3 more tries, then the page stays deny-all', { retry: 2 }, async () => {
     net.on('GET /api/v1/me/session-context', () => mockProblem(PlatformProblemTypes.ServiceUnavailable));
     await load('/t/acme/tenders/1/edit');
     await until(() => page.assigned.length > 0);
