@@ -294,7 +294,7 @@ The TypeScript constants (`src/internal/generated/*.ts`, one module per contract
 | `/auth` | `createOidcProvider` · `initializeAuth` · `getSession` · `chooseWorkspace` · `cachedWorkspace` · `rememberWorkspace` · `slugFromPath` · `isWrongWorkspace` · `signInAgain` · types `IdentityProvider`, `SessionState`, `SessionUser`, `Workspace`, `SessionContext`, `WorkspaceResolver`, `SessionContextSource` |
 | `/mfe` | `loadManifest` · `loadRemote` · `isChunkLoadError` · `reloadOnceForChunkError` · `startVersionPolling` · `subscribeAppUpdate` · `RemoteDisabledError` · `RemoteLoadError` · types `RemoteManifest`, `RemoteManifestEntry` |
 | `/nav` | `navigate(appId, path)` · `registerNavigator` · `isSafeRedirect` |
-| `/react` | `PlatformProvider` · `useSession` · `useCurrentUser` · `useWorkspace` · `useSessionContext` · `useBeforeAuthRedirect` · `useReadOnly` · `useStepUp` · `useLocale` · `useSwitchWorkspace` · `useRefreshSessionContext` · `useFeatureFlag` · `useHasPermission` · `Can` · `Writable` · `useApi` · `useApiClient` · `useRouteTemplate` · `useOnlineStatus` · `useAppUpdate` · `useSignOut` · `useT` · `MFEErrorBoundary` · `RemoteBoundary` · `installGlobalErrorHandlers` · types `ShellContextValue`, `ErrorInfoView` |
+| `/react` | `PlatformProvider` · `useSession` · `useCurrentUser` · `useWorkspace` · `useIsOperator` · `useSessionContext` · `useBeforeAuthRedirect` · `useReadOnly` · `useStepUp` · `useLocale` · `useSwitchWorkspace` · `useRefreshSessionContext` · `useFeatureFlag` · `useHasPermission` · `Can` · `Writable` · `useApi` · `useApiClient` · `useRouteTemplate` · `useOnlineStatus` · `useAppUpdate` · `useSignOut` · `useT` · `MFEErrorBoundary` · `RemoteBoundary` · `installGlobalErrorHandlers` · types `ShellContextValue`, `ErrorInfoView` |
 | `/testing` | `createTestPlatform` (`signOuts`, `contextRefreshes`, `reset`) · `mockApi` · `mockProblem` · `renderMetricInventory` · types `LogRecord`, `SpanRecord` |
 
 ### 5.4 Key behaviour specifications
@@ -733,6 +733,9 @@ The `platform_web_*` metrics (vitals, the HTTP client, remote loads, errors) are
 | `auth.idleTimeoutMs` | `1800000` (30 min) | 60 000 – 8 h (the refresh token's idle lifetime) |
 | `auth.redirectPath` | `/auth/callback` | same-origin path |
 | `auth.signInUrl` | none | absolute https URL in normal form (http only on a local host, and only in local, dev and test), no user info or fragment. Where users sign in (the shell's page); read by pages without a shell |
+| `auth.operatorRealm` | none | slug-shaped; not `trialRealm`, not starting with `paidRealmPrefix`. Set: this deployment signs in to this realm only (`Workspace.operator`, no slug, never cached, no PUB-1, no `/t/<slug>/` URL), refuses a tenant workspace, and has no `tenant_id` and no session context. Unset: an operator workspace is refused |
+| `auth.operatorClientId` | `auth.clientId` | OIDC client id of the operator realm |
+| `auth.operatorMfaFreshnessSeconds` | none | integer 1 to 86400; the operator's `useStepUp` window |
 | `flags` | `{}` | name → boolean / string / finite number |
 | `remotes.killSwitch` | `[]` | remote names |
 | `remotes.loadTimeoutMs` | `10000` | 1 000–120 000 |

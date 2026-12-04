@@ -14,6 +14,7 @@ export {
   useCurrentUser,
   useFeatureFlag,
   useHasPermission,
+  useIsOperator,
   useLocale,
   useOnlineStatus,
   useReadOnly,

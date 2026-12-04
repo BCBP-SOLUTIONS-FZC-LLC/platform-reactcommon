@@ -39,6 +39,9 @@ export interface RuntimeConfig {
         readonly idleTimeoutMs: number;
         readonly redirectPath: string;
         readonly signInUrl?: string | undefined;
+        readonly operatorRealm?: string | undefined;
+        readonly operatorClientId?: string | undefined;
+        readonly operatorMfaFreshnessSeconds?: number | undefined;
     };
     readonly environment?: Environment | undefined;
     readonly flags: Readonly<Record<string, boolean | string | number>>;

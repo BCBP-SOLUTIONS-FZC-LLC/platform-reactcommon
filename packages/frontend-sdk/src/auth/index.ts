@@ -21,7 +21,7 @@ export type {
   WorkspaceResolver,
 } from './types.ts';
 export { createOidcProvider } from './oidc.ts';
-export { cachedWorkspace, chooseWorkspace, isWrongWorkspace, rememberWorkspace, slugFromPath } from './workspace.ts';
+export { cachedWorkspace, chooseWorkspace, isWrongWorkspace, operatorWorkspace, rememberWorkspace, slugFromPath } from './workspace.ts';
 
 /** What /http needs from /auth; structurally the same as /http's TokenSource (/auth may not import /http). */
 interface TokenSource {

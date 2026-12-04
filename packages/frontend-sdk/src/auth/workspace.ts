@@ -24,6 +24,20 @@ export function realmMatches(w: { realm: string; trial: boolean }, slug: string,
   return w.trial ? w.realm === cfg.trialRealm : w.realm === `${cfg.paidRealmPrefix}${slug}`;
 }
 
+/** The operator Workspace of an operator deployment (`auth.operatorRealm` set), else undefined. */
+export function operatorWorkspace(cfg: RuntimeConfig['auth']): Workspace | undefined {
+  return cfg.operatorRealm === undefined ? undefined : { realm: cfg.operatorRealm, trial: false, operator: true };
+}
+
+/**
+ * Whether `w` may be signed in to on this deployment: with `auth.operatorRealm` set only the operator
+ * Workspace (its realm, flagged `operator`); without it, never an operator Workspace and never the realm
+ * named like one. A tenant session can therefore never reach the operator realm, nor the reverse.
+ */
+export function workspaceFitsMode(w: { realm: string; operator?: boolean | undefined }, cfg: RuntimeConfig['auth']): boolean {
+  return cfg.operatorRealm === undefined ? w.operator !== true : w.operator === true && w.realm === cfg.operatorRealm;
+}
+
 /** `/t/<slug>/…` → '<slug>'; anything else → undefined. Pure. A slug does NOT say whether the tenant is paid or trial. */
 export function slugFromPath(pathname: string, cfg: RuntimeConfig['auth']): string | undefined {
   if (typeof pathname !== 'string' || !pathname.startsWith(cfg.workspacePathPrefix)) return undefined;
@@ -89,15 +103,24 @@ export function cachedWorkspace(slug?: string): (Workspace & { slug: string }) |
  * SessionContext.slug) and puts it in the URL: `/t/<slug>/…` when the URL has no slug, and in place of another
  * slug (the user signed in to another workspace than the URL named, e.g. after "not found"), so the next
  * load restores this workspace; a `popstate` event then tells a mounted router. A slug that does not fit the realm is logged and not cached.
+ * An operator Workspace (no slug) is never cached and the URL is left alone: it does nothing.
  */
-export function rememberWorkspace(w: Workspace & { slug: string }): void {
+export function rememberWorkspace(w: Workspace & { slug: string }): void;
+/** An operator workspace: does nothing (never cached, the URL is left alone). */
+export function rememberWorkspace(w: Workspace & { operator: true }): void;
+export function rememberWorkspace(w: Workspace): void {
   const cfg = tryGetConfig()?.auth;
   if (!cfg) throw new Error('rememberWorkspace: call setRuntimeConfig first');
+  if (w?.operator === true) return;
+  if (cfg.operatorRealm !== undefined) {
+    getLogger().error('workspace not cached: this is an operator deployment', { realm: w?.realm });
+    return;
+  }
   if (!w || !isSlug(w.slug) || typeof w.realm !== 'string' || typeof w.trial !== 'boolean' || !realmMatches(w, w.slug, cfg)) {
     getLogger().error('workspace not cached: slug and realm do not match', { realm: w?.realm, slug: w?.slug, trial: w?.trial });
     return;
   }
-  writeCache(w);
+  writeCache(w as CachedWorkspace);
   const loc = globalThis.location;
   if (!loc) return;
   const urlSlug = slugFromPath(loc.pathname, cfg);
@@ -133,6 +156,8 @@ export async function chooseWorkspace(o: {
   forceResolve?: boolean;
   signal?: AbortSignal;
 }): Promise<Workspace | undefined> {
+  // An operator deployment never offers a tenant workspace, and never reads the tenant cache.
+  if (o.cfg.operatorRealm !== undefined) return operatorWorkspace(o.cfg);
   const pathSlug = slugFromPath(o.pathname, o.cfg);
   const cached = pathSlug === undefined ? cachedWorkspace() : cachedWorkspace(pathSlug);
   const slug = pathSlug ?? cached?.slug;

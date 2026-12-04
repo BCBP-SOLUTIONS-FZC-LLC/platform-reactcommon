@@ -154,8 +154,14 @@ export class FakeKeycloak {
   down = false;
   /** The realms whose discovery document was requested, in order. */
   readonly discoveries: string[] = [];
+  /** A realm's OIDC client when it is not the default CLIENT (the operator realm's own client). */
+  readonly clientByRealm = new Map<string, string>();
 
   constructor(readonly now: () => number = () => Date.now()) {}
+
+  clientOf(realm: string): string {
+    return this.clientByRealm.get(realm) ?? CLIENT;
+  }
 
   issuer(realm: string): string {
     return `${IDP}/realms/${realm}`;
@@ -199,7 +205,7 @@ export class FakeKeycloak {
     const refresh = randomBytes(16).toString('hex');
     const id = lineageId ?? randomBytes(8).toString('hex');
     this.lineages.set(id, { current: refresh, realm, nonce, claims });
-    const idClaims = { iss: this.issuer(realm), aud: CLIENT, azp: CLIENT, sub: 'user-1', nonce, iat: now, exp: now + this.accessTtl, name: 'Ada', email: 'ada@example.com', ...claims };
+    const idClaims = { iss: this.issuer(realm), aud: this.clientOf(realm), azp: this.clientOf(realm), sub: 'user-1', nonce, iat: now, exp: now + this.accessTtl, name: 'Ada', email: 'ada@example.com', ...claims };
     return {
       access_token: `at-${randomBytes(8).toString('hex')}`,
       id_token: jwt(idClaims),
@@ -227,7 +233,7 @@ export class FakeKeycloak {
     const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
     const realm = /^\/realms\/([^/]+)\/protocol\/openid-connect\/token$/.exec(url.pathname)?.[1];
     if (!realm) return json(404, { error: 'not_found' });
-    if (body.get('client_id') !== CLIENT) return json(401, { error: 'invalid_client' });
+    if (body.get('client_id') !== this.clientOf(realm)) return json(401, { error: 'invalid_client' });
 
     let answer: Response;
     if (grant === 'authorization_code') {

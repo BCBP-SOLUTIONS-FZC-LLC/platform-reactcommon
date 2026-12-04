@@ -108,7 +108,7 @@ The 17 subpaths fall into seven functional areas, each with its own page in [`do
 
 | Subpath / package | Main exports |
 |---|---|
-| `/react` | `PlatformProvider`, `useSession`, `useCurrentUser`, `useWorkspace`, `useSessionContext`, `useApi`, `useApiClient`, `useT`, `useLocale`, `useFeatureFlag`, `useHasPermission`, `Can`, `useStepUp`, `useReadOnly`, `useRouteTemplate`, `useBeforeAuthRedirect`, `useOnlineStatus`, `useAppUpdate`, `useSwitchWorkspace`, `useSignOut`, `useRefreshSessionContext`, `Writable`, `MFEErrorBoundary`, `RemoteBoundary`, `installGlobalErrorHandlers` |
+| `/react` | `PlatformProvider`, `useSession`, `useCurrentUser`, `useWorkspace`, `useIsOperator`, `useSessionContext`, `useApi`, `useApiClient`, `useT`, `useLocale`, `useFeatureFlag`, `useHasPermission`, `Can`, `useStepUp`, `useReadOnly`, `useRouteTemplate`, `useBeforeAuthRedirect`, `useOnlineStatus`, `useAppUpdate`, `useSwitchWorkspace`, `useSignOut`, `useRefreshSessionContext`, `Writable`, `MFEErrorBoundary`, `RemoteBoundary`, `installGlobalErrorHandlers` |
 | `/testing` (dev only) | `createTestPlatform`, `mockApi`, `mockProblem`, `renderMetricInventory` |
 | `@bcbp-solutions-fzc-llc/eslint-plugin` | `configs.recommended`; rules `no-sdk-root-import`, `no-sdk-deep-import`, `no-identity-headers`, `no-raw-storage`, `no-unsafe-html`, `no-runtime-css-in-js`, `api-route-template` |
 
@@ -686,6 +686,9 @@ The SDK reads no environment variables in the browser. Its configuration is one 
 | `auth.trialRealm` · `paidRealmPrefix` · `workspacePathPrefix` | `trial` · `tenant-` · `/t/` | Workspace (realm) rules |
 | `auth.idleTimeoutMs` · `auth.redirectPath` | `1800000` · `/auth/callback` | Idle timeout (1 min – 8 h); the callback path |
 | `auth.signInUrl` | none | Where users sign in (the shell's URL), for pages without a shell, such as a remote run standalone |
+| `auth.operatorRealm` | none | The platform operator realm. Set, the deployment is the operator one: sign-in goes to this realm only (no PUB-1, no slug, no workspace cache, no `/t/<slug>/` URL) and a tenant workspace is refused; unset, an operator workspace is refused. Not `trialRealm`, not starting with `paidRealmPrefix` |
+| `auth.operatorClientId` | `auth.clientId` | OIDC client for the operator realm |
+| `auth.operatorMfaFreshnessSeconds` | none | Step-up window for an operator (1 to 86400 s); a tenant's comes from the session context, which an operator does not have |
 | `flags` | `{}` | Platform flags and kill switches |
 | `remotes.killSwitch` · `allowedOrigins` | `[]` · `[]` | Remotes switched off; extra entry origins |
 | `remotes.loadTimeoutMs` · `remotes.retries` | `10000` · `2` | Remote loading |
