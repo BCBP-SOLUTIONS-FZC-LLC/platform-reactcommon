@@ -1,5 +1,5 @@
 # test/collector: examples/collector/aggregator.yaml writing its cumulative metrics to a file the test
-# reads instead of Mimir, with a short batch timeout and a health check.
+# reads instead of Mimir (and exposing them on :9464 as Prometheus would see them), with a short batch timeout and a health check.
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
@@ -11,9 +11,15 @@ processors:
 exporters:
   file/metrics:
     path: /out/metrics.jsonl
+  # The Prometheus exposition of what the aggregator holds: the OTLP -> Prometheus name translation the
+  # remote-write exporter applies to Mimir's samples (same translator), scraped by the test.
+  prometheus:
+    endpoint: 0.0.0.0:9464
+    resource_to_telemetry_conversion:
+      enabled: false
 
 service:
   extensions: [health_check]
   pipelines:
     metrics/browser:
-      exporters: [file/metrics]
+      exporters: [file/metrics, prometheus]

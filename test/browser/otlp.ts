@@ -63,3 +63,51 @@ export function counterValues(r: CollectedRequest, name: string): number[] {
     .flatMap((m) => m.sum?.dataPoints ?? [])
     .map((p) => Number(p.asInt ?? p.asDouble));
 }
+
+interface OtlpDataPoint {
+  attributes?: KeyValue[];
+  asInt?: number | string;
+  asDouble?: number;
+  count?: number | string;
+  sum?: number;
+  explicitBounds?: number[];
+  bucketCounts?: (number | string)[];
+}
+interface OtlpAnyMetrics {
+  resourceMetrics?: { scopeMetrics?: { metrics?: { name: string; unit?: string; sum?: { aggregationTemporality?: number; dataPoints?: OtlpDataPoint[] }; histogram?: { aggregationTemporality?: number; dataPoints?: OtlpDataPoint[] } }[] }[] }[];
+}
+
+/** One counter or histogram data point of a metric in one /otel/v1/metrics request. */
+export interface MetricPoint {
+  kind: 'counter' | 'histogram';
+  attributes: Record<string, string>;
+  /** Counter: the value. Histogram: the observation count. */
+  count: number;
+  /** Histogram: the sum of the observations (seconds). */
+  sum: number;
+  bounds: number[];
+  unit: string;
+  temporality: number | undefined;
+}
+
+/** Every data point of metric `name` in one /otel/v1/metrics request, counters and histograms alike. */
+export function metricPoints(r: CollectedRequest, name: string): MetricPoint[] {
+  const body = r.json as OtlpAnyMetrics | undefined;
+  return (body?.resourceMetrics ?? [])
+    .flatMap((rm) => rm.scopeMetrics ?? [])
+    .flatMap((sm) => sm.metrics ?? [])
+    .filter((m) => m.name === name)
+    .flatMap((m) => {
+      const kind = m.histogram ? 'histogram' : 'counter';
+      const group = m.histogram ?? m.sum;
+      return (group?.dataPoints ?? []).map((p) => ({
+        kind: kind as MetricPoint['kind'],
+        attributes: Object.fromEntries((p.attributes ?? []).map((a) => [a.key, String(a.value.stringValue ?? a.value.intValue ?? '')])),
+        count: Number(kind === 'histogram' ? p.count : (p.asInt ?? p.asDouble)),
+        sum: p.sum ?? 0,
+        bounds: p.explicitBounds ?? [],
+        unit: m.unit ?? '',
+        temporality: group?.aggregationTemporality,
+      }));
+    });
+}

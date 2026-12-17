@@ -621,7 +621,7 @@ chunk boundaries); `idleTimeoutMs` ends it with `TimeoutError`, a drop with `Net
 An `error` frame is data: `parseProblemBody(frame.data)` (`/problem`) gives the `ProblemError`. `dedupe` does not apply, and the
 request body, frame data and token are never logged or put on a span. The status is recorded at the first byte as for any call;
 the end adds the internal `httpStream` instrument (`outcome`: `complete`, `aborted`, `idle_timeout`, `network`, `limit`), which `/metrics`
-has not wired yet (names await Tier 1 ratification). `/testing` has `mockSse(frames, { dropAfter })` for a mocked route.
+records as `platform_web_http_stream_duration_seconds` and `platform_web_http_stream_failures_total` (ratified Tier 1 names). `/testing` has `mockSse(frames, { dropAfter })` for a mocked route.
 
 Metrics: `platform_web_http_client_duration_seconds{method,route,status_class,error_class,mfe}` and, for calls with no
 HTTP status, `platform_web_http_client_failures_total{route,reason,mfe}` (via the instrument port; §C1 `/metrics`).

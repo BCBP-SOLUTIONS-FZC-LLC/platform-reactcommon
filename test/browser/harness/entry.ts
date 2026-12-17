@@ -6,10 +6,11 @@ import { loadRuntimeConfig, setRuntimeConfig } from '../../../packages/frontend-
 import { initializeCore, setConsentProvider } from '../../../packages/frontend-sdk/src/core/index.ts';
 import { createApiClient } from '../../../packages/frontend-sdk/src/http/index.ts';
 import { getLogger, initializeLogging } from '../../../packages/frontend-sdk/src/logging/index.ts';
-import { getServiceMeter, initializeMetrics } from '../../../packages/frontend-sdk/src/metrics/index.ts';
+import { getServiceMeter, initializeMetrics, startWebVitals } from '../../../packages/frontend-sdk/src/metrics/index.ts';
 import { installTrustedTypesPolicy, sanitizeHtml } from '../../../packages/frontend-sdk/src/security/index.ts';
 import { storage } from '../../../packages/frontend-sdk/src/storage/index.ts';
 import { getTracer, initializeTracing } from '../../../packages/frontend-sdk/src/tracing/index.ts';
+import { recordWebError } from '../../../packages/frontend-sdk/src/react/web-errors.ts';
 // Internal counters and the runtime (not exported from the subpaths): what the unit tests read too.
 import { getRuntime } from '../../../packages/frontend-sdk/src/internal/runtime.ts';
 import { loggingStats } from '../../../packages/frontend-sdk/src/logging/logging.ts';
@@ -124,7 +125,17 @@ function requestsStartedInPagehide() {
   return { during };
 }
 
-/** Adds `n` to a Tier 3 counter (the platform's own instruments record nothing yet). */
+/** Starts the Core Web Vitals reporting (a spec's own call: other specs' keepalive budgets count metric bytes). */
+function startVitals(): void {
+  startWebVitals();
+}
+
+/** One platform_web_errors_total count, as the global handlers and the error boundary record it. */
+function webError(source: 'unhandled_error' | 'unhandled_rejection' | 'boundary', mfe = 'shell'): void {
+  recordWebError(source, mfe, new Error('harness'));
+}
+
+/** Adds `n` to a Tier 3 counter. */
 function count(n = 1): void {
   getServiceMeter().counter('portal_browser_harness_clicks_total', 'Harness clicks.', []).add(n);
 }
@@ -358,6 +369,8 @@ export const harness = {
   stats,
   setVisibility,
   count,
+  startVitals,
+  webError,
   inTask,
   requestsStartedInPagehide,
   http,

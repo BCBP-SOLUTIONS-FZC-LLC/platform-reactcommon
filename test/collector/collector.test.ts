@@ -14,8 +14,9 @@ import { AggregationTemporality, InMemoryMetricExporter, type PushMetricExporter
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { initializeCore, setConsentProvider } from '../../packages/frontend-sdk/src/core/index.ts';
 import { resetRuntimeForTests } from '../../packages/frontend-sdk/src/internal/runtime.ts';
-import { getServiceMeter, initializeMetrics } from '../../packages/frontend-sdk/src/metrics/index.ts';
-import { setMetricsInternalsForTests, shutdownMetrics } from '../../packages/frontend-sdk/src/metrics/metrics.ts';
+import { getServiceMeter, initializeMetrics, startWebVitals } from '../../packages/frontend-sdk/src/metrics/index.ts';
+import { getRuntime } from '../../packages/frontend-sdk/src/internal/runtime.ts';
+import { setMetricsInternalsForTests, setWebVitalsLoaderForTests, shutdownMetrics } from '../../packages/frontend-sdk/src/metrics/metrics.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const IMAGE = /otel-collector:\n\s+image: (\S+)/.exec(readFileSync(join(ROOT, 'docker-compose.yml'), 'utf8'))![1]!;
@@ -28,6 +29,8 @@ interface Node {
   out: string;
   /** Host URL of its OTLP/HTTP receiver (gateways only). */
   url: string;
+  /** Host URL of its Prometheus exposition (aggregators only). */
+  scrape: string;
 }
 const gateways: Node[] = [];
 const aggregators: Node[] = [];
@@ -39,13 +42,14 @@ function start(tier: 'gateway' | 'aggregator', i: number, extra: string[]): Node
   const container = docker(
     'run', '-d', '--rm', '--name', `${RUN}-${tier}-${i}`, '--network', RUN, ...extra,
     '-p', '127.0.0.1::13133',
+    ...(tier === 'aggregator' ? ['-p', '127.0.0.1::9464'] : []),
     '-v', `${join(ROOT, `examples/collector/${tier}.yaml`)}:/etc/otelcol/reference.yaml:ro`,
     '-v', `${join(import.meta.dirname, `${tier}.override.yaml`)}:/etc/otelcol/override.yaml:ro`,
     '-v', `${out}:/out`,
     IMAGE, '--config=/etc/otelcol/reference.yaml', '--config=/etc/otelcol/override.yaml',
   );
   const port = (p: number) => docker('port', container, `${p}/tcp`).split('\n')[0]!.split(':').pop();
-  return { container, out, url: tier === 'gateway' ? `http://127.0.0.1:${port(4318)}` : '' };
+  return { container, out, url: tier === 'gateway' ? `http://127.0.0.1:${port(4318)}` : '', scrape: tier === 'aggregator' ? `http://127.0.0.1:${port(9464)}/metrics` : '' };
 }
 
 async function healthy(node: Node): Promise<void> {
@@ -362,6 +366,82 @@ describe('metrics: delta → cumulative, one series for every tab', () => {
     );
     expect(histogram.aggregationTemporality).toBe(2);
     expect(histogram.dataPoints[0]).toMatchObject({ count: '1', sum: 0.25 });
+  });
+});
+
+// ── Tier 1: platform_web_* through both tiers ─────────────────────────────────────────────────────
+
+describe('Tier 1 platform_web_* metrics: what the SDK records leaves both Collectors under their registry names', () => {
+  const WEB = ['platform_web_vitals_seconds', 'platform_web_vital_ratings_total', 'platform_web_http_client_duration_seconds', 'platform_web_http_client_failures_total', 'platform_web_http_stream_duration_seconds', 'platform_web_http_stream_failures_total', 'platform_web_remote_load_seconds', 'platform_web_remote_load_failures_total', 'platform_web_errors_total'];
+
+  /** Both aggregators' Prometheus exposition, as text. */
+  const scrape = async () => (await Promise.all(aggregators.map(async (a) => (await fetch(a.scrape)).text()))).join('\n');
+  /** The exposition's samples of series `name`: label set (as an object) and value. */
+  const samples = (text: string, name: string) =>
+    text.split('\n').flatMap((l) => {
+      const m = new RegExp(`^${name}(?:\\{([^}]*)\\})? ([0-9.e+-]+)`).exec(l);
+      return m ? [{ labels: Object.fromEntries([...(m[1] ?? '').matchAll(/(\w+)="([^"]*)"/g)].map((x) => [x[1]!, x[2]!])), value: Number(m[2]) }] : [];
+    });
+
+  it('the nine names cross the gateway allowlist and the aggregator, and Prometheus sees the same names', async () => {
+    resetRuntimeForTests();
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.DELTA);
+    setMetricsInternalsForTests({ exporter: () => exporter as PushMetricExporter });
+    setWebVitalsLoaderForTests(async () => {
+      const on = (h: (m: { value: number; rating: string }) => void) => void h({ value: 1800, rating: 'good' });
+      return { onLCP: on, onINP: on, onCLS: on, onTTFB: on, onFCP: on } as never;
+    });
+    initializeCore({ serviceName: 'web-app', domain: 'portal', environment: ENVIRONMENT, buildVersion: '1.0.0' });
+    setConsentProvider({ has: () => true, subscribe: () => () => {} });
+    getRuntime().remotes = { tenders: 'tender_management' };
+    getRuntime().routeTemplates.add('/t/:slug/tenders');
+    getRuntime().pageRoute = '/t/:slug/tenders';
+    initializeMetrics({ otlpBaseUrl: '/otel' });
+    const { instruments } = getRuntime();
+    instruments.httpClient(0.3, { method: 'GET', route: '/tenders/:id', status_class: '2xx', error_class: 'success', mfe: 'tenders' });
+    instruments.httpClient(10, { method: 'POST', route: '/tenders/:id', status_class: '5xx', error_class: 'server_error', mfe: 'tenders', reason: 'timeout' });
+    instruments.httpStream!(42, { method: 'POST', route: '/drafts', outcome: 'complete', mfe: 'shell' });
+    instruments.httpStream!(46, { method: 'POST', route: '/drafts', outcome: 'idle_timeout', mfe: 'shell' });
+    instruments.httpStream!(3, { method: 'POST', route: '/drafts', outcome: 'aborted', mfe: 'shell' });
+    instruments.remoteLoad(0.8, { mfe: 'tenders', outcome: 'success' });
+    instruments.remoteLoad(10, { mfe: 'tenders', outcome: 'error', reason: 'timeout' });
+    instruments.webError({ source: 'chunk_load', mfe: 'tenders' });
+    startWebVitals();
+    await new Promise((r) => setTimeout(r, 200)); // the vitals' dynamic import
+    await shutdownMetrics();
+    setWebVitalsLoaderForTests(undefined);
+    for (const rm of exporter.getMetrics()) await post('metrics', new TextDecoder().decode(JsonMetricsSerializer.serializeRequest(rm)!));
+    resetRuntimeForTests();
+
+    // Out of the aggregator as OTLP (the Mimir remote-write input): every name, cumulative, no point dropped.
+    const out = await eventually(() => {
+      const names = new Set(aggregators.flatMap((a) => (lines(a, 'metrics') as unknown as MetricsBody[]).flatMap((b) => b.resourceMetrics.flatMap((rm) => rm.scopeMetrics.flatMap((sm) => sm.metrics.map((m) => m.name))))));
+      return WEB.every((n) => names.has(n)) ? names : undefined;
+    }, 'all nine platform_web_* names at the aggregator', 15_000, collectorLogs);
+    expect(WEB.filter((n) => !out.has(n))).toEqual([]);
+
+    // And in Prometheus's naming: histograms as _bucket/_sum/_count, counters keep _total, units are not doubled.
+    let prom = '';
+    for (let i = 0; i < 60; i++) {
+      prom = await scrape();
+      if (WEB.every((n) => (n.endsWith('_total') ? samples(prom, n) : samples(prom, `${n}_count`)).length > 0)) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    for (const n of WEB) {
+      if (n.endsWith('_total')) expect(samples(prom, n).length, n).toBeGreaterThan(0);
+      else for (const suffix of ['_bucket', '_sum', '_count']) expect(samples(prom, `${n}${suffix}`).length, `${n}${suffix}`).toBeGreaterThan(0);
+    }
+    expect(prom).not.toMatch(/platform_web_\w*_seconds_seconds|platform_web_\w*_total_total/);
+
+    // Labels survive the gateway's key allowlist and carry the identity; page_route and mfe are kept.
+    const client = samples(prom, 'platform_web_http_client_duration_seconds_count');
+    expect(client.map((s) => s.labels)).toEqual(expect.arrayContaining([expect.objectContaining({ domain: 'portal', service: 'web-app', environment: ENVIRONMENT, method: 'GET', route: '/tenders/:id', status_class: '2xx', error_class: 'success', mfe: 'tenders' })]));
+    expect(samples(prom, 'platform_web_http_stream_failures_total').map((s) => s.labels.reason).sort()).toEqual(['aborted', 'idle_timeout']);
+    expect(samples(prom, 'platform_web_http_stream_duration_seconds_count').map((s) => `${s.labels.outcome}:${s.value}`).sort()).toEqual(['error:1', 'success:1']);
+    expect(samples(prom, 'platform_web_vital_ratings_total').map((s) => s.labels.page_route)).toEqual(expect.arrayContaining(['/t/:slug/tenders']));
+    expect(samples(prom, 'platform_web_errors_total')[0]!.labels).toMatchObject({ source: 'chunk_load', mfe: 'tenders' });
+    // No per-browser resource attribute or target_info series is minted.
+    expect(prom).not.toMatch(/target_info\{[^}]*platform_web|service_instance_id/);
   });
 });
 
