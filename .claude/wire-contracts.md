@@ -9,10 +9,13 @@ What crosses the page boundary. Backend-shaped values are **generated** from pin
 | `x-request-id` | every call (`newRequestId`) | `contracts/headers.json` (gincommon transport) |
 | `traceparent`, `tracestate` | page origin + exact `api.propagationAllowlist` origins | W3C |
 | `x-session-id` | correlated calls, unless `telemetry.sendSessionHeader: false` | `/core` session id |
-| `idempotency-key` | `POST` | `/http` |
+| `idempotency-key` | `POST` (generated unless given); `PUT`, `PATCH`, `DELETE` only when `idempotencyKey` is passed | `/http` |
+| `accept` | `application/json, application/problem+json`; `text/event-stream, application/problem+json` for `stream()` | `/http` |
 | `Authorization: Bearer …` | the page origin only | `/auth` token source |
 
 **Never sent** (`FORBIDDEN_REQUEST_HEADERS`, refused with an error): `x-user-id`, `x-tenant-id`, `x-tenant-roles`, `x-departments`, `x-plan`, `x-feature-flags`, `x-residency-mode`, `x-auth-time`. The gateway injects them (`contracts/gateway-headers.json`, from AuthZ Enrichment). Response headers read: `X-Trace-ID`, `X-Request-ID`. A call that carries the token or correlation headers uses `redirect: 'manual'`: a redirect is not followed (the headers would reach its origin) and becomes a synthetic 502.
+
+Response streams (`ApiClient.stream`): `text/event-stream` parsed per the WHATWG SSE rules (`event:`, `data:`, `id:`; `retry:` ignored; `:` comments reset the idle timer and are never delivered); R&G sends named events (`draft`, `verdict`, `error`), `: heartbeat` every 15 s, no `id:` lines. Bounds: 1 MiB a frame, 16 MiB a stream, idle 45 s. The status commits at the first byte; an `error` frame is an RFC 9457 body (`parseProblemBody`).
 
 Limits (gincommon validation): header value ≤ 256 bytes, request id ≤ 128 bytes `^[a-zA-Z0-9._-]+$`, roles header ≤ 4096 bytes / 64 roles.
 

@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Packages | `@bcbp-solutions-fzc-llc/frontend-sdk` · `@bcbp-solutions-fzc-llc/webpack-preset` · `@bcbp-solutions-fzc-llc/eslint-plugin` (one version, changesets `fixed`) |
-| Version | `1.0.0-alpha.10` (tag `v1.0.0-alpha.10`, 2026-11-25, GitHub Packages, dist-tag `alpha`; `useRefreshSessionContext`, `<Writable>`, the `navigate()` contract; not breaking, shell first, §14.2), after `1.0.0-alpha.1` (the first release) and `1.0.0-alpha.2` on 2026-11-03, `1.0.0-alpha.3` on 2026-11-04, `1.0.0-alpha.4` (breaking), `1.0.0-alpha.5` and `1.0.0-alpha.6` on 2026-11-05, `1.0.0-alpha.7` (breaking) on 2026-11-24, `1.0.0-alpha.8` and `1.0.0-alpha.9` on 2026-11-25; `1.0.0-alpha.N` until the first end-to-end environment |
+| Version | `1.0.0-alpha.11` (tag `v1.0.0-alpha.11`, 2026-12-04, GitHub Packages, dist-tag `alpha`; the operator workspace, `openEventStream`, an anonymous `ApiClient`, optional config blocks; not breaking, shell first, §14.2); `[Unreleased]`: `ApiClient.stream` (§5.4.1, §8.1); after `1.0.0-alpha.1` (the first release) and `1.0.0-alpha.2` on 2026-11-03, `1.0.0-alpha.3` on 2026-11-04, `1.0.0-alpha.4` (breaking), `1.0.0-alpha.5` and `1.0.0-alpha.6` on 2026-11-05, `1.0.0-alpha.7` (breaking) on 2026-11-24, `1.0.0-alpha.8`, `1.0.0-alpha.9` and `1.0.0-alpha.10` on 2026-11-25; `1.0.0-alpha.N` until the first end-to-end environment |
 | Runtime | Evergreen browsers (ES2022, Trusted Types where supported); build tooling on Node ≥ 22 |
 | Peers | `react` / `react-dom` `^19.0.0` (one major; floor tested in CI), `@opentelemetry/api` `~1.10.0`, `webpack` `^5.100.0`, `@rspack/core` `^2.2.0`, `@rsbuild/core` `^2.2.0` (the preset's bundler peers, each optional: an app installs the one it builds with; `/rsbuild` uses the Rspack inside `@rsbuild/core`), `eslint` `^9 \|\| ^10` |
 | Design record | [`docs/design/frontend-sdk-design.md`](../design/frontend-sdk-design.md) (decisions, public API per subpath, contracts, backend changes) |
@@ -28,6 +28,8 @@
 | 1.10 | 2026-11-25 | `[Unreleased]`: `useRefreshSessionContext` and `ShellContextValue.refreshContext` (§5.3, §5.4.5, §6.1 `contextRefresh`), `createTestPlatform`'s `refreshContext` option (§11.3), its log event (§11.1) |
 | 1.11 | 2026-11-25 | `[Unreleased]`: `Writable` (§5.3, §5.4.6); the `navigate()` contract (§5.4.6) |
 | 1.12 | 2026-11-25 | `1.0.0-alpha.10` released (PRs #70, #71): version line, §14.1, §14.2 |
+| 1.13 | 2026-12-18 | `1.0.0-alpha.11` released (2026-12-04, PRs #74–#79): version line, §14.1, §14.2 |
+| 1.14 | 2026-12-18 | `[Unreleased]`: `ApiClient.stream`, `parseProblemBody`, `mockSse` (§5.3, §5.4.1, §8.1, §9.2) |
 
 ### Table of Contents
 
@@ -308,6 +310,7 @@ The TypeScript constants (`src/internal/generated/*.ts`, one module per contract
 | Accept | `application/json, application/problem+json` |
 | Deadline | `timeoutMs` (default `api.timeoutMs`, 35 000 ms; above gincommon's 30 s server timeout), per attempt, combined with the caller's signal |
 | Retries | `GET`, `PUT`, `DELETE` (or `retry: { unsafe: true }`): up to `attempts` (default 2, at most 5) more, on timeout, network error (online), 429, 502, 503, 504; wait `Retry-After` (≤ 30 s) else full-jitter `min(5 s, 250 ms · 2ⁿ)`; `retry: false` disables |
+| Streaming | `stream(method, template, o)` is the same pipeline up to the response, with `Accept: text/event-stream, application/problem+json`. The deadline (`firstByteTimeoutMs`, default `api.timeoutMs`) covers the wait for headers, and for a refusal's body; once a 2xx `text/event-stream` has started there is **no retry and no total deadline**. `idleTimeoutMs` (default 45 s, three missed 15 s heartbeats) is reset by every chunk. The body is parsed per the WHATWG SSE rules (comments dropped, `retry:` ignored); a frame over 1 MiB or a stream over 16 MiB ends with the synthetic 502. A drop throws `NetworkError`, silence `TimeoutError`; `close()` and an abort of `signal` end the iterator without throwing. `ApiStream` is iterated once. The caller owns replay (a repeated `Idempotency-Key` makes R&G answer from the stored artefact). An `error` frame is data (`parseProblemBody`). Never logged: the request body, frame data, the token |
 | Unusable answers | A 2xx body that is not the JSON it claims, or a redirect on a call carrying a token or correlation headers (`redirect: 'manual'`), is a synthetic 502 `ProblemError`. Typed arrays and DataViews are sent as bytes; a `ReadableStream` body is refused (not replayable) |
 | 401 | Once per call: if a newer token exists use it, else join the tab's `refresh()`; a new token retries (not counted as a retry); otherwise `onUnauthorized()` |
 | De-duplication | `GET` (unless `dedupe: false`): identical URL + token + headers share one call; the shared fetch is aborted only when every subscriber aborted |
@@ -526,7 +529,7 @@ The allowlists bound what one request adds, not the product of allowed values: s
 Sequence and state diagrams for these flows are in [ARCHITECTURE.md](../../ARCHITECTURE.md); this chapter records the rules they follow.
 
 ### 8.1 API call
-See §5.4.1. One logical call is one span (`HTTP <METHOD>`, attributes `http.request.method`, `url.template`, `mfe`, `http.response.status_code`) and one instrument observation. Status class and error class follow gincommon's server labels. A `ProblemError` with errorCode `DENY_TENANT_READ_ONLY` sets `runtime.readOnlyDenied` and emits `read-only`.
+See §5.4.1. One logical call is one span (`HTTP <METHOD>`, attributes `http.request.method`, `url.template`, `mfe`, `http.response.status_code`) and one instrument observation. Status class and error class follow gincommon's server labels. A `ProblemError` with errorCode `DENY_TENANT_READ_ONLY` sets `runtime.readOnlyDenied` and emits `read-only`. A `stream()` call is one span too, ended when the body ends: `httpClient` records the status at the first byte, and the internal `httpStream` instrument (optional, not yet bound by `/metrics`) the end, with `outcome` `complete`, `aborted`, `idle_timeout`, `network` or `limit`.
 
 ### 8.2 Workspace choice (before login)
 The rules, in order:
@@ -612,6 +615,7 @@ See ARCHITECTURE.md § Concurrency model. All shared mutable state is on the run
 | Authorization code exchange | Pending record deleted before the exchange |
 | Silent restore | Loop guard (one per tab) |
 | Reload on chunk error | Per-version sessionStorage key |
+| Stream replay | Never by the SDK after the first byte; the caller repeats `stream()` (same `idempotencyKey`) |
 | POST retries | Only with `retry: { unsafe: true }`; every POST carries an `Idempotency-Key`; PUT, PATCH and DELETE send one only when `idempotencyKey` is given |
 | Refresh-token use | Single-flight; never re-sent after an ambiguous failure; re-sent after 429 or 503 with `Retry-After` (refused unprocessed), with backoff, while the access token is valid; 502, 504 and a bare 503 are ambiguous |
 
@@ -810,7 +814,7 @@ The packages are released together with one version (changesets `fixed`):
 4. `npm-publish` publishes the three tarballs to **GitHub Packages** (`@bcbp-solutions-fzc-llc/*`, dist-tag from `publish:check`: `alpha`, `rc` or `latest`), with a build-provenance attestation each. It runs in the `npm` environment and refuses to publish unless publishing is gated (`.github/scripts/check-npm-environment.sh`): required reviewers, or (this private repository on GitHub Team) the environment accepts only release tags and an active tag ruleset limits creating, moving and deleting `v*` tags to admins and named teams. A version already published with the same integrity is skipped; a different one is refused.
 5. It publishes a GitHub Release with the three tarballs, a CycloneDX SBOM, and `checksums.txt` with a Cosign keyless signature bundle. Pre-release tags (`v1.0.0-alpha.N`) are marked as pre-releases.
 
-The first release is `v1.0.0-alpha.1` (2026-11-03); `v1.0.0-alpha.4` (2026-11-05; PRs #41–#46) had breaking changes; `v1.0.0-alpha.5` (2026-11-05; PR #50); `v1.0.0-alpha.6` (2026-11-05; PRs #54, #55); `v1.0.0-alpha.7` (2026-11-24; PR #60) had breaking changes; `v1.0.0-alpha.8` (2026-11-25; PRs #62–#64); `v1.0.0-alpha.9` (2026-11-25; PR #67); the latest is `v1.0.0-alpha.10` (2026-11-25; PRs #70, #71). Changesets v3's pre mode moves consumed changesets into `.changeset/pre/`; `changelog-check.yml` recognises that as a release PR.
+The first release is `v1.0.0-alpha.1` (2026-11-03); `v1.0.0-alpha.4` (2026-11-05; PRs #41–#46) had breaking changes; `v1.0.0-alpha.5` (2026-11-05; PR #50); `v1.0.0-alpha.6` (2026-11-05; PRs #54, #55); `v1.0.0-alpha.7` (2026-11-24; PR #60) had breaking changes; `v1.0.0-alpha.8` (2026-11-25; PRs #62–#64); `v1.0.0-alpha.9` (2026-11-25; PR #67); `v1.0.0-alpha.10` (2026-11-25; PRs #70, #71); the latest is `v1.0.0-alpha.11` (2026-12-04; PRs #74–#79). Changesets v3's pre mode moves consumed changesets into `.changeset/pre/`; `changelog-check.yml` recognises that as a release PR.
 
 ### 14.2 Compatibility
 - **During the alpha:** breaking changes bump `N` and are listed in the CHANGELOG. The shell shares the SDK under `^1.0.0-0`; each remote requires `^<the SDK version it was built against>`. Two pre-release SDK copies share the runtime only at the same version (§6.1).
@@ -821,6 +825,8 @@ The first release is `v1.0.0-alpha.1` (2026-11-03); `v1.0.0-alpha.4` (2026-11-05
 - **`alpha.8`:** not breaking. A shell's `WorkspaceResolver` must throw on anything that is not a PUB-1 resolve response (§8.2 rule 2). The shell upgrades first.
 - **`alpha.9`:** not breaking (the paid-realm probe, §8.2 rules 1 and 7; `signInAgain({ prompt })`). The shell upgrades first.
 - **`alpha.10`:** not breaking (`useRefreshSessionContext` and the optional `refreshContext`, §5.4.5; `<Writable>` and the `navigate()` contract, §5.4.6: a shell's navigator routes by the path). The shell upgrades first.
+- **`alpha.11`:** not breaking for a tenant deployment (the operator workspace; `openEventStream`; `createApiClient({ auth: false })`; `ProblemError.retryAfterSeconds`; optional `auth`, `remotes` and `appUpdate`). An older SDK refuses the new `auth.operator*` keys, so the shell upgrades first.
+- **`[Unreleased]`:** not breaking (`ApiClient.stream`, §5.4.1). A hand-written `ApiClient` fake needs a `stream` member; the shell upgrades first.
 - **From `1.0.0`:** SemVer is strict. A remote built for another major fails share negotiation, and that failure stays inside its boundary.
 
 ### 14.3 Testing
