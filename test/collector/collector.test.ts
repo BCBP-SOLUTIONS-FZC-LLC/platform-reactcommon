@@ -291,7 +291,7 @@ describe('metrics: delta → cumulative, one series for every tab', () => {
       ['portal_web_app_clicks', LABELS], // no unit suffix
       ['Portal-Bad-Name', LABELS], // not a metric name
       ['platform_other_clicks_total', LABELS], // platform_* outside the browser's platform_web_*
-      ['platform_web_bomb_total', LABELS], // platform_web_* outside the Tier 1 proposal (review 2)
+      ['platform_web_bomb_total', LABELS], // platform_web_* outside the Tier 1 registry entries (review 2)
     ];
     for (const [name, labels] of minted) await post('metrics', delta(name, tab('x'), 1, -1, 0, labels));
     await post('metrics', delta('tender_management_web_app_saves_total', tab('x'), 1, -1, 0, { ...LABELS, domain: 'tender_management' }));
@@ -299,7 +299,7 @@ describe('metrics: delta → cumulative, one series for every tab', () => {
     for (const [name] of minted) expect(metricPoints(name), name).toEqual([]);
   });
 
-  it('a registered metric keeps only the registry and proposal label keys (review 2)', async () => {
+  it('a registered metric keeps only the registry label keys (review 2)', async () => {
     const name = 'platform_web_vital_ratings_total';
     const ok = { ...LABELS, vital: 'inp', rating: 'needs_improvement', page_route: '/t/:tenant', mfe: 'shell' };
     await post('metrics', delta(name, tab('x'), 1, -1, 0, { ...ok, bomb_1: 'x' }));

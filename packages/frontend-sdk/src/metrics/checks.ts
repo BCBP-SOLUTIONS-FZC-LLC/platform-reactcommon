@@ -136,6 +136,15 @@ export function checkDomainMetric(type: MetricType, name: string, domain: string
   return checkDomainMetricOwner(checkDomainMetricEntry(type, name), domain);
 }
 
+/** The registry entry of a Tier 1 (platform) metric the SDK records itself. Throws if the registry lacks it. */
+export function platformMetricEntry(type: MetricType, name: string): RegistryMetric {
+  const entry = BY_NAME.get(name);
+  if (!entry || entry.tier !== 'platform' || entry.type !== type) {
+    throw new InvalidMetricError('registry', `metric "${name}" is not a platform ${type} in the Platform Observability Registry`);
+  }
+  return entry;
+}
+
 /** checkDomainMetric's rules that need no scope identity: a domain registry entry of this type. */
 export function checkDomainMetricEntry(type: MetricType, name: string): RegistryMetric {
   const entry = BY_NAME.get(name);

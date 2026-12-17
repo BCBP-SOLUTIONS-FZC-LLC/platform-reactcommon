@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # promtool syntax check and alert unit tests for monitoring/prometheus (pnpm run rules-check), as
-# platform-events' `make rules-check`. Registry and proposed-group compliance is
+# platform-events' `make rules-check`. Registry compliance is
 # test/unit/monitoring's job; this is promtool only.
 set -euo pipefail
 

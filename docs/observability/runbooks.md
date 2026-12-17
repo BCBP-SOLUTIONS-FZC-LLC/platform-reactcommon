@@ -1,10 +1,10 @@
-# Runbooks: frontend symptoms and the proposed web alerts
+# Runbooks: frontend symptoms and the web alerts
 
-The browser's Tier 1 metrics (`platform_web_*`) are **proposed** (submission: [tier1-ratification.md](tier1-ratification.md)). Their alerts are written and tested (`monitoring/prometheus/platform-web.rules.yml`), but carry `metric_status: proposed` and evaluate to nothing until governance ratifies the names and the SDK binds them. Until then each section below also says how to see the same problem in **logs and traces**, which carry `trace_id`, `request_id`, `session_id`, `mfe` and `page_route`. Alert names follow gincommon's `Platform*` style; each section heading is the alert name the alert's `runbook_url` points to.
+The browser's Tier 1 metrics (`platform_web_*`) are **approved** in the Platform Observability Registry (platform-gincommon v2.12.0; submission history: [tier1-ratification.md](tier1-ratification.md)) and the SDK records them once `initializeMetrics` runs with telemetry consent. Their alerts are written and tested (`monitoring/prometheus/platform-web.rules.yml`); they stay quiet until a shell sends data. Each section below also says how to see the same problem in **logs and traces**, which carry `trace_id`, `request_id`, `session_id`, `mfe` and `page_route`. Alert names follow gincommon's `Platform*` style; each section heading is the alert name the alert's `runbook_url` points to.
 
 ## PlatformWebRemoteLoadErrorBudgetBurn
 
-**Status:** proposed (critical). **Fires when:** more than 1.44% of a remote's loads fail in both the last hour and the last 5 minutes (14.4× the 99.9% monthly SLO), with at least one load a minute.
+**Status:** approved (critical). **Fires when:** more than 1.44% of a remote's loads fail in both the last hour and the last 5 minutes (14.4× the 99.9% monthly SLO), with at least one load a minute.
 
 **Signal:** `platform_web_remote_load_seconds_count{outcome="error"}` over all loads (kill-switched loads excluded), by `mfe`; the cause is in `platform_web_remote_load_failures_total{reason}`. **Today:** the essential `/mfe` error log `remote failed to load` (`mfe`, `reason`); users see the remote's fallback.
 
@@ -19,13 +19,13 @@ Also check the `/mfe` error `remote dropped from the manifest`. It names an entr
 
 ## PlatformWebRemoteIncompatible
 
-**Status:** proposed (warning). **Fires when:** a remote has been refused or has failed to evaluate for 10 minutes (`platform_web_remote_load_failures_total{reason="incompatible"}`). **Today:** `remote failed to load` with `reason=incompatible`.
+**Status:** approved (warning). **Fires when:** a remote has been refused or has failed to evaluate for 10 minutes (`platform_web_remote_load_failures_total{reason="incompatible"}`). **Today:** `remote failed to load` with `reason=incompatible`.
 
 **Cause:** `strictVersion` share negotiation refused the remote (it requires a newer SDK, React or OTel API than the shell provides), or the module threw while evaluating (a shared module missing from the shell's scope looked like this: docs/e2e report, Issue 2). **Action:** release the shell before the remote; compare the remote's shared versions with the shell's `platformShared`; rebuild the remote with the shell's preset version. One stale tab does not alert.
 
 ## PlatformWebApiErrorBudgetBurn
 
-**Status:** proposed (warning; the backend's own SLOs page for their 5xx). **Fires when:** more than 7.2% of browser API calls end in a 5xx, a timeout or a network failure in both the last hour and the last 5 minutes (14.4× the 99.5% monthly SLO), with at least one call a second.
+**Status:** approved (warning; the backend's own SLOs page for their 5xx). **Fires when:** more than 7.2% of browser API calls end in a 5xx, a timeout or a network failure in both the last hour and the last 5 minutes (14.4× the 99.5% monthly SLO), with at least one call a second.
 
 **Signal:** `platform_web_http_client_duration_seconds_count{status_class="5xx"}` by `route`, `mfe`, compared with the server's `platform_http_requests_total` for the same route; calls the server never saw are in `platform_web_http_client_failures_total{reason}`. **Today:** backend 5xx are in the services' own logs and metrics; client-only failures are the essential warning `api call got no response` (`route`, `reason` timeout or network, `request_id`, `mfe`; at most 10 a minute per page, `suppressed` counts the rest).
 
@@ -39,19 +39,19 @@ Correlate a single failure with the `requestId` / `traceId` the error boundary s
 
 ## PlatformWebChunkLoadErrors
 
-**Status:** proposed (warning). **Fires when:** chunk-load errors exceed 0.01/s for 10 minutes (`platform_web_errors_total{source="chunk_load"}`). **Today:** the essential warning `chunk load failed: reloading` (`version`, the chunk in `exception.message`), logged before the page reloads once per version.
+**Status:** approved (warning). **Fires when:** chunk-load errors exceed 0.01/s for 10 minutes (`platform_web_errors_total{source="chunk_load"}`). **Today:** the essential warning `chunk load failed: reloading` (`version`, the chunk in `exception.message`), logged before the page reloads once per version.
 
 **Cause:** a tab still running the old build requested chunks a deploy removed, or a deploy is still uploading. **Action:** check that `/remotes/*` and `/assets/*` are versioned and never overwritten or deleted early, and that `/version.json` is written **last**. A sustained rate after a deploy means files were deleted too early.
 
 ## PlatformWebCoreWebVitalFailing
 
-**Status:** proposed (warning). **Fires when:** fewer than 75% of page views rate good on LCP, INP or CLS for over an hour (the Core Web Vitals assessment), with at least ~180 rated views an hour.
+**Status:** approved (warning). **Fires when:** fewer than 75% of page views rate good on LCP, INP or CLS for over an hour (the Core Web Vitals assessment), with at least ~180 rated views an hour.
 
 **Signal:** `platform_web_vital_ratings_total` by `vital`, `page_route`; the p75 in `platform_web_vitals_seconds`. **Today:** no equivalent in logs or traces. **Action:** find the page routes on the dashboard's "Slowest pages"; look at the page's remotes (bundle size, the `remote load` span), API latency on its first calls, and the shell's CloudFront cache behaviour.
 
 ## PlatformWebLabelOverflow
 
-**Status:** proposed (info). **Fires when:** `platform_telemetry_label_overflow_total{label=~"page_route|mfe"}` grows for 15 minutes.
+**Status:** approved (info). **Fires when:** `platform_telemetry_label_overflow_total{label=~"page_route|mfe"}` grows for 15 minutes.
 
 **Cause:** pages whose route template is not registered with `useRouteTemplate`, or more routes than the 500-value bound; their measurements are recorded under `page_route="unknown"`. **Action:** register the route templates in the remote or the shell.
 

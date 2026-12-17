@@ -171,6 +171,46 @@
       60,
       300,
       1800
+    ],
+    "audit_delivery_lag": [
+      1,
+      5,
+      15,
+      60,
+      300,
+      900,
+      3600,
+      14400
+    ],
+    "web_vitals": [
+      0.05,
+      0.1,
+      0.2,
+      0.3,
+      0.5,
+      0.8,
+      1,
+      1.2,
+      1.8,
+      2.5,
+      3,
+      4,
+      6,
+      10
+    ],
+    "web_stream": [
+      1,
+      2,
+      5,
+      10,
+      20,
+      30,
+      45,
+      60,
+      90,
+      120,
+      180,
+      300
     ]
   },
   "labels": {
@@ -190,7 +230,9 @@
         "notifications",
         "documents",
         "bff",
-        "portal"
+        "portal",
+        "llm",
+        "commercial"
       ],
       "cardinality": "fixed"
     },
@@ -252,7 +294,9 @@
     "label": {
       "description": "Name of a label whose values were replaced to bound cardinality.",
       "values": [
-        "event_type"
+        "event_type",
+        "page_route",
+        "mfe"
       ],
       "cardinality": "fixed"
     },
@@ -264,7 +308,11 @@
         "platform-pgcommon",
         "platform-fastapicommon",
         "platform-eventcommon",
-        "platform-pgcommon-py"
+        "platform-pgcommon-py",
+        "platform-audit",
+        "platform-sealing",
+        "platform-encryption",
+        "platform-encryption-py"
       ],
       "cardinality": "fixed"
     },
@@ -290,6 +338,12 @@
       ],
       "cardinality": "fixed"
     },
+    "mfe": {
+      "description": "Micro-frontend the measurement belongs to: a remote's manifest name, or shell for the shell's own code. Remotes run in the shell's page, so this, not domain, tells them apart.",
+      "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+      "max_values": 100,
+      "cardinality": "bounded by /remotes/manifest.json (plus shell); values not in the manifest are rejected"
+    },
     "operation": {
       "description": "Logical operation from the fixed per-metric set declared in the registry entry (e.g. consume, outbox_publish, SQL verbs SELECT/INSERT).",
       "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
@@ -305,6 +359,12 @@
       ],
       "cardinality": "fixed"
     },
+    "page_route": {
+      "description": "Client router template of the page the measurement was taken on (registered with the SDK's useRouteTemplate, e.g. /t/:slug/tenders/:id/edit), or unknown. Never a URL or path; not the API route.",
+      "pattern": "^(unknown|/[A-Za-z0-9_./:*~-]*)$",
+      "max_values": 500,
+      "cardinality": "bounded by registered page routes; values past the bound are recorded as unknown"
+    },
     "pool": {
       "description": "Database pool name from Config.PoolName (e.g. default, primary, replica), static per deployment.",
       "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -317,6 +377,15 @@
       "max_values": 100,
       "cardinality": "bounded by configured queues"
     },
+    "rating": {
+      "description": "web-vitals rating of one measurement against Google's published thresholds.",
+      "values": [
+        "good",
+        "needs_improvement",
+        "poor"
+      ],
+      "cardinality": "fixed"
+    },
     "reason": {
       "description": "Failure or routing reason from a fixed per-metric enum, snake_case. Never an error message.",
       "pattern": "^[a-z][a-z0-9_]{0,63}$",
@@ -324,7 +393,7 @@
       "cardinality": "bounded enum"
     },
     "route": {
-      "description": "Gin route template (e.g. /api/items/:id), or unknown for unmatched requests. Never the raw URL path.",
+      "description": "Route template of the HTTP request: the server's router template (e.g. /api/items/:id), or the browser SDK's call template relative to the API base URL; unknown for unmatched requests. Never the raw URL path.",
       "pattern": "^(unknown|/[A-Za-z0-9_./:*~-]*)$",
       "max_values": 1000,
       "cardinality": "bounded by registered routes"
@@ -390,6 +459,17 @@
         "missing_or_invalid_guc",
         "missing_primary_email",
         "other"
+      ],
+      "cardinality": "fixed"
+    },
+    "vital": {
+      "description": "Core Web Vital or loading metric, as the web-vitals library names it (lowercase). Each metric declares the subset it uses.",
+      "values": [
+        "lcp",
+        "inp",
+        "cls",
+        "ttfb",
+        "fcp"
       ],
       "cardinality": "fixed"
     }
@@ -695,7 +775,7 @@
       ],
       "aggregation": "Retry pressure per service: sum by (domain, service, operation) (rate(platform_retry_total[5m])).",
       "cardinality": "operation (2) × event_type (≤30).",
-      "governance_notes": "Canonical name per the standard, but IAM services already register platform_retry_total with conflicting label sets ({target_service,endpoint}; {event_type,reason}). In such a service registration is refused and reported as a RegistrationWarning (fail-soft), so the reference alerts do not depend on this metric until governance approves ONE label vocabulary. Values emitted by platform-events: operation ∈ {consume, outbox_publish}. Other emitters use the global label vocabulary; governance to decide whether to ratify a closed platform-wide enum."
+      "governance_notes": "Canonical name per the standard, but IAM services already register platform_retry_total with conflicting label sets ({target_service,endpoint}; {event_type,reason}). In such a service registration is refused and reported as a RegistrationWarning (fail-soft), so the reference alerts do not depend on this metric until governance approves ONE label vocabulary. Values emitted by platform-events: operation ∈ {consume, outbox_publish}. Other emitters use the global label vocabulary; governance to decide whether to ratify a closed platform-wide enum. Values emitted by platform-audit: operation = audit_deliver; event_type = the audit entry_type, bounded as in platform-events (__oversized__, __other__ after 200) (ratified 2026-11-15, platform-audit LLD PA-D32)."
     },
     {
       "name": "platform_dlq_messages_total",
@@ -711,7 +791,7 @@
       ],
       "aggregation": "Dead-letter inflow: sum by (domain, service, operation, reason) (increase(platform_dlq_messages_total[15m])). Any sustained non-zero rate needs attention.",
       "cardinality": "operation (2) × event_type (≤30) × reason (5).",
-      "governance_notes": "Canonical name per the standard. operation and reason vocabularies are requested for approval. Values emitted by platform-events: operation ∈ {consume, outbox_publish}; reason ∈ {malformed, decode_error, max_receive_count, explicit, max_attempts}. Other emitters use the global label vocabulary; governance to decide whether to ratify a closed platform-wide enum."
+      "governance_notes": "Canonical name per the standard. operation and reason vocabularies are requested for approval. Values emitted by platform-events: operation ∈ {consume, outbox_publish}; reason ∈ {malformed, decode_error, max_receive_count, explicit, max_attempts}. Other emitters use the global label vocabulary; governance to decide whether to ratify a closed platform-wide enum. Values emitted by platform-audit: operation = audit_deliver; reason ∈ {rejected, max_attempts, invalid}; event_type = the audit entry_type (ratified 2026-11-15, platform-audit LLD PA-D32)."
     },
     {
       "name": "platform_duplicate_messages_total",
@@ -736,15 +816,15 @@
       "unit": "seconds",
       "buckets": "dependency_request",
       "status": "proposed",
-      "help": "Client-observed wall time of one call to an external dependency — SNS (publish, publish_batch), SQS (receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url) or the configured schema-registry codec (encode, decode) — by outcome. The _count series counts calls. receive_message is a long poll: its duration includes up to WaitTimeSeconds (default 20 s) of waiting on an empty queue, so exclude it from latency views (it stays meaningful for error rates).",
+      "help": "Client-observed wall time of one call to an external dependency — SNS (publish, publish_batch), SQS (receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url), the configured schema-registry codec (encode, decode), or a platform-sealing dependency — OpenBao (login, sign, keys, chain), a timestamp authority (stamp, anchor) or the revocation augmenter (extend) — or a platform-encryption dependency — OpenBao transit (login, encrypt, decrypt, datakey, hmac, keys, config, delete) — by outcome. The _count series counts calls. receive_message is a long poll: its duration includes up to WaitTimeSeconds (default 20 s) of waiting on an empty queue, so exclude it from latency views (it stays meaningful for error rates).",
       "labels": [
         "dependency",
         "operation",
         "outcome"
       ],
       "aggregation": "Error ratio: sum by (domain, service, dependency) (rate(platform_dependency_request_seconds_count{outcome=\"error\"}[5m])) / sum by (domain, service, dependency) (rate(platform_dependency_request_seconds_count[5m])). p99 (long-poll receives excluded): histogram_quantile(0.99, sum by (le, domain, service, dependency, operation) (rate(platform_dependency_request_seconds_bucket{operation!=\"receive_message\"}[5m]))).",
-      "cardinality": "dependency × operation (10 valid pairs) × outcome (2) × 12 buckets.",
-      "governance_notes": "Registry-proposed example in the standard. IAM services register this name with conflicting label sets ({target_service,endpoint} vs {dependency,operation,outcome}); platform-events uses {dependency,operation,outcome}. Where a service's registry already holds another shape the metric is disabled with a RegistrationWarning (fail-soft). Values emitted by platform-events: dependency ∈ {sns, sqs, codec}; operation ∈ {publish, publish_batch, receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url, encode, decode}; outcome ∈ {success, error}. Other emitters use the global label vocabulary; governance to decide whether to ratify a closed platform-wide enum."
+      "cardinality": "dependency × operation (10 valid pairs for platform-events, 2 for platform-audit, 7 for platform-sealing and 8 for platform-encryption; login and keys on openbao are shared by the last two) × outcome (2) × 12 buckets.",
+      "governance_notes": "Registry-proposed example in the standard. IAM services register this name with conflicting label sets ({target_service,endpoint} vs {dependency,operation,outcome}); platform-events uses {dependency,operation,outcome}. Where a service's registry already holds another shape the metric is disabled with a RegistrationWarning (fail-soft). Values emitted by platform-events: dependency ∈ {sns, sqs, codec}; operation ∈ {publish, publish_batch, receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url, encode, decode}; outcome ∈ {success, error}. Other emitters use the global label vocabulary; governance to decide whether to ratify a closed platform-wide enum. Values emitted by platform-audit: dependency = auditlog; operation ∈ {write_entry, write_batch}; outcome ∈ {success, failure, error} (failure = a 4xx from Audit Log) (ratified 2026-11-15, platform-audit LLD PA-D32). Values emitted by platform-sealing (proposed 2026-12-11): dependency ∈ {openbao, tsa, augmenter}; operation: openbao ∈ {login, sign, keys, chain}, tsa ∈ {stamp, anchor}, augmenter = extend; outcome ∈ {success, error}. Values emitted by platform-encryption (proposed 2026-12-16): dependency = openbao (shared with platform-sealing); operation ∈ {login, encrypt, decrypt, datakey, hmac, keys, config, delete}; login and keys mean the same in both libraries and aggregate together by design (no label tells the two libraries apart, so a service using both cannot attribute OpenBao login or keys errors to one of them; governance may instead ask for a distinct dependency value such as openbao_transit); outcome ∈ {success, error}."
     },
     {
       "name": "platform_event_propagation_seconds",
@@ -869,16 +949,16 @@
       "governance_notes": "New platform_* name (not among the standard's canonical or registry-proposed examples); submitted under the Registry Ratification Requirement. Shadow-emitted until ratified."
     },
     {
-      "name": "platform_outbox_oldest_pending_age",
+      "name": "platform_outbox_oldest_pending_age_seconds",
       "tier": "platform",
       "owner": "platform-events",
       "type": "gauge",
       "status": "proposed",
-      "help": "Age of the oldest unpublished outbox event (now − created_at), 0 when nothing is unpublished, sampled every GaugeInterval. Transient publish failures never dead-letter, so this is the signal that delivery has stopped even when the backlog is small (e.g. a credential outage on a low-volume service).",
+      "help": "Age in seconds of the oldest unpublished outbox event (now − created_at), 0 when nothing is unpublished, sampled every GaugeInterval. Transient publish failures never dead-letter, so this is the signal that delivery has stopped even when the backlog is small (e.g. a credential outage on a low-volume service).",
       "labels": [],
-      "aggregation": "max by (domain, service) (platform_outbox_oldest_pending_age) — every runner reads the same table. Alert on it staying above the delivery-latency objective (e.g. > 600 for 10m) once ratified.",
+      "aggregation": "max by (domain, service) (platform_outbox_oldest_pending_age_seconds) — every runner reads the same table. Alert on it staying above the delivery-latency objective (e.g. > 600 for 10m) once ratified.",
       "cardinality": "One series per service instance.",
-      "governance_notes": "Proposed by platform-events. Left at its last value when the query fails (platform_outbox_errors_total{operation=\"oldest_pending\"})."
+      "governance_notes": "Proposed by platform-events; the canonical name of platform_outbox_oldest_pending_age since governance decision PA-D34 (2026-11-15) — the decision fixes the name, ratification is still pending (OQ-1). Left at its last value when the query fails (platform_outbox_errors_total{operation=\"oldest_pending\"})."
     },
     {
       "name": "platform_outbox_ordering_blocked_events",
@@ -987,18 +1067,20 @@
       "owner": "platform-events",
       "type": "counter",
       "status": "proposed",
-      "help": "A label value the library replaced because it exceeded its cardinality bound: event_type over 128 bytes → `__oversized__`, or a new distinct event_type beyond the per-process limit (default 200) → `__other__`. Counts replacements. Non-zero means a misconfigured or adversarial producer, or a limit set below the service's real number of event types.",
+      "help": "A label value replaced because it exceeded its cardinality bound. label=event_type (platform-events): event_type over 128 bytes → `__oversized__`, or a new distinct event_type beyond the per-process limit (default 200) → `__other__`. Counts replacements. Non-zero means a misconfigured or adversarial producer, or a limit set below the service's real number of event types.",
       "labels": [
         "label"
       ],
       "label_values": {
         "label": [
-          "event_type"
+          "event_type",
+          "page_route",
+          "mfe"
         ]
       },
       "aggregation": "sum by (domain, service, label) (rate(platform_telemetry_label_overflow_total[15m])) > 0.",
       "cardinality": "label (1).",
-      "governance_notes": "New platform_* name (not among the standard's canonical or registry-proposed examples); submitted under the Registry Ratification Requirement. Shadow-emitted until ratified."
+      "governance_notes": "New platform_* name (not among the standard's canonical or registry-proposed examples); submitted under the Registry Ratification Requirement. Shadow-emitted until ratified. platform-reactcommon is added as an emitter of the existing metric (rule 7: prefer the shared metric). The SDK replaces a page_route that is not a registered template, or one past its bound, with unknown, and counts each replacement here. The label vocabulary of label grows by page_route and mfe; the help text, written for event_type, should be generalised to 'a label value replaced because it exceeded its cardinality bound'."
     },
     {
       "name": "platform_library_info",
@@ -1013,7 +1095,7 @@
       ],
       "aggregation": "Services still on an old version: count by (library_version) (platform_library_info{library=\"platform-events\"}).",
       "cardinality": "One series per service instance.",
-      "governance_notes": "New platform_* name (not among the standard's canonical or registry-proposed examples); submitted under the Registry Ratification Requirement. Shadow-emitted until ratified. Intended to be shared by every platform library (platform-pgcommon, platform-gincommon); the legacy build_info carried the service's own version, which is not in the Tier 1 vocabulary. Every platform library reports itself here, so library uses the global vocabulary (platform-events emits library=\"platform-events\")."
+      "governance_notes": "New platform_* name (not among the standard's canonical or registry-proposed examples); submitted under the Registry Ratification Requirement. Shadow-emitted until ratified. Intended to be shared by every platform library (platform-pgcommon, platform-gincommon); the legacy build_info carried the service's own version, which is not in the Tier 1 vocabulary. Every platform library reports itself here, so library uses the global vocabulary (platform-events emits library=\"platform-events\"). platform-audit emits library=\"platform-audit\"."
     },
     {
       "name": "platform_db_queries_total",
@@ -1284,6 +1366,511 @@
       "governance_notes": "New platform_* name (not among the standard's canonical or registry-proposed examples); submitted under the Registry Ratification Requirement. Reviewers should also decide whether the pool/query dimensions belong under a generic shared metric instead — platform_dependency_request_seconds{dependency=\"postgres\"} / platform_retry_total — once those names have ONE approved label vocabulary: today IAM services register them with conflicting label sets ({target_service,endpoint} vs {dependency,operation,outcome}; {event_type,reason}), so pgcommon cannot join them without breaking registration in those services."
     },
     {
+      "name": "platform_audit_deliveries_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "One audit-entry delivery attempt to Audit Log AL-5/AL-6 by the platform-audit library, by mode (operation), registry outcome and library reason. reason: delivered (201/200 replay), retry (429, 5xx, timeout, connection error, 404/405/408/413/421/425, or a 4xx without an errorCode), skew (422 UNKNOWN_ENTRY_TYPE; the entry waits), not_admitted (401/403; waits), rejected (any other 4xx with an errorCode: Audit Log's verdict; parked), invalid (stored row not sendable; parked without a call).",
+      "labels": [
+        "operation",
+        "outcome",
+        "reason"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver",
+          "sync_write"
+        ],
+        "outcome": [
+          "success",
+          "failure",
+          "error"
+        ],
+        "reason": [
+          "delivered",
+          "retry",
+          "skew",
+          "not_admitted",
+          "rejected",
+          "invalid"
+        ]
+      },
+      "aggregation": "Success ratio: sum by (domain, service) (rate(platform_audit_deliveries_total{outcome=\"success\"}[5m])) / sum by (domain, service) (rate(platform_audit_deliveries_total[5m])). Waits: sum by (domain, service, reason) (increase(platform_audit_deliveries_total{reason=~\"skew|not_admitted\"}[1h])).",
+      "cardinality": "operation (3) × reason (6); outcome is determined by reason. Pre-created at 0.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_delivery_lag_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "audit_delivery_lag",
+      "status": "approved",
+      "help": "Time from an audit entry being queued (enqueue in the business transaction, or an operator re-queue) to Audit Log accepting it. Not observed for entries that waited on skew or not_admitted, whose wait is a deployment elsewhere. SLI for the delivery SLO (99.9% within 300 s, 30 d), enforced since ratification on 2026-11-15.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver"
+        ]
+      },
+      "aggregation": "p99: histogram_quantile(0.99, sum by (le, domain, service) (rate(platform_audit_delivery_lag_seconds_bucket{operation=\"outbox_deliver\"}[5m]))). SLO error ratio: 1 - sum by (domain, service, environment) (rate(platform_audit_delivery_lag_seconds_bucket{operation=\"outbox_deliver\",le=~\"300(\\\\.0)?\"}[w])) / sum by (domain, service, environment) (rate(platform_audit_delivery_lag_seconds_count{operation=\"outbox_deliver\"}[w])). The le matcher accepts \"300\" (Prometheus 2) and \"300.0\" (Prometheus 3). Burn-rate alerts require at least 20 deliveries in the long window.",
+      "cardinality": "operation (2) × 8 buckets.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_pending_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Rows in the service's pending_audit_entries table with status pending (due, leased, or waiting on skew / not_admitted).",
+      "labels": [],
+      "aggregation": "Backlog: max by (domain, service) (platform_audit_pending_entries) — every replica runs the same table query, so use max, never sum.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_waiting_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Pending audit rows whose last outcome was skew or not_admitted: waiting by design on a taxonomy deploy or an admission change in Audit Log.",
+      "labels": [],
+      "aggregation": "max by (domain, service) (platform_audit_waiting_entries) — every replica runs the same table query, so use max, never sum.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_failed_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Audit rows parked as failed (rejected, invalid, or retry budget spent), awaiting an operator's disposition.",
+      "labels": [],
+      "aggregation": "max by (domain, service) (platform_audit_failed_entries) — every replica runs the same table query, so use max, never sum.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_disposed_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Audit rows an operator discarded or resolved: content scrubbed, retained until the configured retention, then purged with an audit entry.",
+      "labels": [],
+      "aggregation": "max by (domain, service) (platform_audit_disposed_entries) — every replica runs the same table query, so use max, never sum.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_oldest_pending_age_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Seconds since the oldest pending audit row was queued, excluding rows waiting on skew / not_admitted; 0 when none. The signal that delivery has stopped.",
+      "labels": [],
+      "aggregation": "max by (domain, service) (platform_audit_oldest_pending_age_seconds) — every replica runs the same table query, so use max, never sum.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_oldest_failed_age_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Seconds since the oldest parked (failed) audit row parked; 0 when none.",
+      "labels": [],
+      "aggregation": "max by (domain, service) (platform_audit_oldest_failed_age_seconds) — every replica runs the same table query, so use max, never sum.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_invalid_entries_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "An audit entry the library refused to write at enqueue (it failed client-side validation, or its INSERT was rejected by a data, constraint or RLS error under a savepoint). The entry is lost; the business write still commits. Critical: an audit gap.",
+      "labels": [
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "key",
+          "tenant_id",
+          "required_field",
+          "occurred_at",
+          "actor",
+          "target",
+          "ip_address",
+          "metadata",
+          "nul_character",
+          "insert_rejected"
+        ]
+      },
+      "aggregation": "sum by (domain, service, reason) (increase(platform_audit_invalid_entries_total[15m])) > 0.",
+      "cardinality": "reason (10). Pre-created at 0.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_buffer_dropped_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "An audit entry the fire-and-forget buffer mode dropped: buffer full (overflow), retry attempts exhausted, or still buffered at shutdown.",
+      "labels": [
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "overflow",
+          "attempts",
+          "shutdown"
+        ]
+      },
+      "aggregation": "sum by (domain, service, reason) (increase(platform_audit_buffer_dropped_total[15m])) > 0.",
+      "cardinality": "reason (3). Pre-created at 0.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_buffer_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Audit entries waiting in the in-memory buffer of the fire-and-forget mode, per process.",
+      "labels": [],
+      "aggregation": "sum by (domain, service) (platform_audit_buffer_entries) — per-process buffers, so sum.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_delivery_enabled",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "1 when audit delivery is configured (Audit Log base URL set), 0 when entries only accumulate.",
+      "labels": [],
+      "aggregation": "max by (domain, service, environment) (platform_audit_delivery_enabled).",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_errors_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "An audit outbox store operation that failed: claim, backlog_query (gauges left at their last value), mark_delivered, mark_retry, mark_failed, release_lease, lease_lost (a fenced mark found the row re-claimed elsewhere), purge.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "claim",
+          "backlog_query",
+          "mark_delivered",
+          "mark_retry",
+          "mark_failed",
+          "release_lease",
+          "lease_lost",
+          "purge"
+        ]
+      },
+      "aggregation": "sum by (domain, service, operation) (increase(platform_audit_errors_total[10m])) > 0.",
+      "cardinality": "operation (8). Pre-created at 0.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_batch_fallbacks_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "An AL-6 batch not delivered as sent: split in half after 422 BATCH_TOO_LARGE, or resent row by row through AL-5 after another whole-call 4xx that is Audit Log's verdict (an errorCode; not 401/403, which mean not admitted, nor 404/405/408/413/421/425 or a 4xx without an errorCode, which are retried).",
+      "labels": [
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "batch_too_large",
+          "whole_call_rejected"
+        ]
+      },
+      "aggregation": "sum by (domain, service, reason) (increase(platform_audit_batch_fallbacks_total[1h])).",
+      "cardinality": "reason (2). Pre-created at 0.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_runner_last_tick_timestamp_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Heartbeat: Unix time the audit outbox runner (outbox_deliver) or the buffer recorder's oldest worker (buffer_deliver) last made progress. Moves at every iteration and after every delivery outcome, also during an Audit Log outage; only a hung or dead loop lets it grow old. Series exist only once the loop has started.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver"
+        ]
+      },
+      "aggregation": "Per pod: time() - platform_audit_runner_last_tick_timestamp_seconds > on (domain, service, environment, pod, operation) platform_audit_runner_stall_threshold_seconds.",
+      "cardinality": "operation (≤2) per pod.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_runner_up",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "1 while the audit outbox runner (outbox_deliver) or buffer recorder (buffer_deliver) is started, 0 after its loop exits. Series exist only once the loop has started, so absent() detects a service that never started it.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver"
+        ]
+      },
+      "aggregation": "Per pod: platform_audit_runner_up == 0. absent(platform_audit_runner_up{service=\"<svc>\", operation=\"<mode>\"}).",
+      "cardinality": "operation (≤2) per pod.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_audit_runner_stall_threshold_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "The heartbeat age (seconds) beyond which the runner or recorder reports itself not alive; the same value its liveness check uses.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver"
+        ]
+      },
+      "aggregation": "Joined per pod with platform_audit_runner_last_tick_timestamp_seconds; not aggregated.",
+      "cardinality": "operation (≤2) per pod.",
+      "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_sealing_operations_total",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "counter",
+      "status": "approved",
+      "help": "One per public call of the platform-sealing library, by operation, outcome and reason. reason is empty when outcome=success; otherwise a library failure class, or unknown for an error outside the library's taxonomy.",
+      "labels": [
+        "operation",
+        "outcome",
+        "reason"
+      ],
+      "label_values": {
+        "operation": [
+          "record",
+          "pdf",
+          "stamp",
+          "anchor",
+          "verify",
+          "verify_pdf",
+          "verify_anchor"
+        ],
+        "outcome": [
+          "success",
+          "error"
+        ],
+        "reason": [
+          "",
+          "key_service",
+          "no_chain",
+          "cert_expired",
+          "cert_untrusted",
+          "cert_revoked",
+          "revocation_unavailable",
+          "revocation_missing",
+          "augmenter_unavailable",
+          "augment_invalid",
+          "timestamp_unreachable",
+          "timestamp_refused",
+          "timestamp_untrusted",
+          "invalid_input",
+          "timeout",
+          "canceled",
+          "hash_mismatch",
+          "signature_invalid",
+          "imprint_mismatch",
+          "token_untrusted",
+          "key_unavailable",
+          "unknown"
+        ]
+      },
+      "aggregation": "Error ratio: sum by (domain, service, operation) (rate(platform_sealing_operations_total{outcome=\"error\"}[5m])) / sum by (domain, service, operation) (rate(platform_sealing_operations_total[5m])).",
+      "cardinality": "operation (7) × outcome (2) × reason (21 + empty). No tenant id, digest or free text is ever a label value.",
+      "governance_notes": "Owned by platform-sealing (platform-sealing hand-off, 2026-12-11). Ratified by observability governance (names, labels and the reason vocabulary; approval relayed by the platform-sealing maintainer on 2026-12-12): promoted from proposed. outcome uses the registry enum (success|error), not ok|error as in the hand-off."
+    },
+    {
+      "name": "platform_sealing_duration_seconds",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "request_duration",
+      "status": "approved",
+      "help": "Wall time of one public call of the platform-sealing library, by operation.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "record",
+          "pdf",
+          "stamp",
+          "anchor",
+          "verify",
+          "verify_pdf",
+          "verify_anchor"
+        ]
+      },
+      "aggregation": "p99: histogram_quantile(0.99, sum by (le, domain, service, operation) (rate(platform_sealing_duration_seconds_bucket[5m]))).",
+      "cardinality": "operation (7) × 17 buckets.",
+      "governance_notes": "Owned by platform-sealing (platform-sealing hand-off, 2026-12-11). Ratified by observability governance (names, labels and the reason vocabulary; approval relayed by the platform-sealing maintainer on 2026-12-12): promoted from proposed. outcome uses the registry enum (success|error), not ok|error as in the hand-off."
+    },
+    {
+      "name": "platform_sealing_chain_cache_entries",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Certificate chains cached by the transit client, one per tenant and key version, per process.",
+      "labels": [],
+      "aggregation": "max by (domain, service) (platform_sealing_chain_cache_entries) — per-process caches.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-sealing (platform-sealing hand-off, 2026-12-11). Ratified by observability governance (names, labels and the reason vocabulary; approval relayed by the platform-sealing maintainer on 2026-12-12): promoted from proposed. outcome uses the registry enum (success|error), not ok|error as in the hand-off."
+    },
+    {
+      "name": "platform_encryption_operations_total",
+      "tier": "platform",
+      "owner": "platform-encryption",
+      "type": "counter",
+      "status": "approved",
+      "help": "One per public call of platform-encryption, by operation, outcome (success, error) and bounded reason. reason is empty when outcome=success.",
+      "labels": [
+        "operation",
+        "outcome",
+        "reason"
+      ],
+      "label_values": {
+        "operation": [
+          "encrypt",
+          "decrypt_batch",
+          "datakey",
+          "unwrap",
+          "rebind",
+          "hmac",
+          "key_read",
+          "open_object",
+          "destroy",
+          "reapply",
+          "exists"
+        ],
+        "outcome": [
+          "success",
+          "error"
+        ],
+        "reason": [
+          "",
+          "engine_unavailable",
+          "key_missing",
+          "context_mismatch",
+          "key_misconfigured",
+          "tampered",
+          "invalid_input",
+          "access_denied",
+          "protocol_error",
+          "timeout",
+          "canceled",
+          "unknown"
+        ]
+      },
+      "aggregation": "Error ratio: sum by (domain, service, operation) (rate(platform_encryption_operations_total{outcome=\"error\"}[5m])) / sum by (domain, service, operation) (rate(platform_encryption_operations_total[5m])).",
+      "cardinality": "operation (11) × outcome (2) × reason (11 + empty). No tenant id, key name, table, row id, ciphertext or free text is ever a label value.",
+      "governance_notes": "Owned by platform-encryption (platform-encryption hand-off PE-OQ-9, 2026-12-16). Ratified by observability governance (names, labels and the reason vocabulary; approval relayed on 2026-12-16): promoted from proposed. outcome uses the registry enum (success|error); reason is empty when outcome=success, as for platform_sealing_operations_total."
+    },
+    {
+      "name": "platform_encryption_duration_seconds",
+      "tier": "platform",
+      "owner": "platform-encryption",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "request_duration",
+      "status": "approved",
+      "help": "Wall time of one public call of platform-encryption, by operation, including retries and batch splitting.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "encrypt",
+          "decrypt_batch",
+          "datakey",
+          "unwrap",
+          "rebind",
+          "hmac",
+          "key_read",
+          "open_object",
+          "destroy",
+          "reapply",
+          "exists"
+        ]
+      },
+      "aggregation": "p99: histogram_quantile(0.99, sum by (le, domain, service, operation) (rate(platform_encryption_duration_seconds_bucket[5m]))).",
+      "cardinality": "operation (11) × the request_duration buckets.",
+      "governance_notes": "Owned by platform-encryption (platform-encryption hand-off PE-OQ-9, 2026-12-16). Ratified by observability governance (names, labels and the operation vocabulary; approval relayed on 2026-12-16): promoted from proposed. Same operation vocabulary as platform_encryption_operations_total."
+    },
+    {
+      "name": "platform_encryption_decrypt_failures_total",
+      "tier": "platform",
+      "owner": "platform-encryption",
+      "type": "counter",
+      "status": "approved",
+      "help": "Classified decrypt failures per item or object part, counted once by the layer that finalises the class (the transit adapter for batch items, the envelope reader for parts). A whole-call failure is not multiplied by batch size.",
+      "labels": [
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "engine_unavailable",
+          "key_missing",
+          "context_mismatch",
+          "tampered"
+        ]
+      },
+      "aggregation": "sum by (domain, service, reason) (rate(platform_encryption_decrypt_failures_total[5m])).",
+      "cardinality": "reason (4).",
+      "governance_notes": "Owned by platform-encryption (platform-encryption hand-off PE-OQ-9, 2026-12-16). Ratified by observability governance (names, labels and the reason vocabulary; approval relayed on 2026-12-16): promoted from proposed. The four reasons are a subset of platform_encryption_operations_total's; a whole-call failure is counted there, never here."
+    },
+    {
       "name": "iam_auth_events_total",
       "tier": "domain",
       "domain": "iam",
@@ -1400,6 +1987,227 @@
       "aggregation": "histogram_quantile(0.99, sum by (le, environment, service, event_type) (rate(iam_lifecycle_event_lag_seconds_bucket[5m]))). Includes producer clock skew.",
       "cardinality": "event_type (≤10) × 10 buckets.",
       "governance_notes": "Emitted today only by iam-org-membership; the lifecycle_event_lag preset is that service's existing bucket set. Overlaps platform_event_propagation_seconds (envelope time to first receipt) but measures to apply time and includes retries; governance to decide whether to keep both or move to the platform metric and its event_propagation preset."
+    },
+    {
+      "name": "platform_outbox_oldest_pending_age",
+      "tier": "legacy",
+      "owner": "platform-events",
+      "type": "gauge",
+      "status": "deprecated",
+      "help": "DEPRECATED: use platform_outbox_oldest_pending_age_seconds. Age in seconds of the oldest unpublished outbox event (now − created_at), 0 when nothing is unpublished, sampled every GaugeInterval. Transient publish failures never dead-letter, so this is the signal that delivery has stopped even when the backlog is small (e.g. a credential outage on a low-volume service).",
+      "labels": [],
+      "aggregation": "Do not query: use platform_outbox_oldest_pending_age_seconds (same value). During a rollout an existing rule may read `max by (domain, service) (platform_outbox_oldest_pending_age_seconds or platform_outbox_oldest_pending_age)` for one release.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Renamed by governance decision PA-D34 (2026-11-15, platform-audit LLD rev 0.25, resolves PA-OQ-12): durations and ages carry the unit suffix (rule 6). Emitted from the same value source as platform_outbox_oldest_pending_age_seconds until the sunset.",
+      "replacements": [
+        "platform_outbox_oldest_pending_age_seconds"
+      ],
+      "sunset": "30 days after the first release that deprecates it (v2.3.0), or two production releases, whichever is longer — the rule governance set for legacy audit metrics (PA-D33), pending confirmation for this rename. Then removed; the central registry keeps it as status removed."
+    },
+    {
+      "name": "platform_web_vitals_seconds",
+      "tier": "platform",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "web_vitals",
+      "status": "approved",
+      "help": "One web-vitals measurement of a time-valued vital on a page view: LCP (largest contentful paint), INP (interaction to next paint), TTFB (time to first byte) or FCP (first contentful paint), reported once per page view when the library finalises it (INP and LCP on page hide). CLS is unitless and is reported only in platform_web_vital_ratings_total.",
+      "labels": [
+        "vital",
+        "page_route"
+      ],
+      "label_values": {
+        "vital": [
+          "lcp",
+          "inp",
+          "ttfb",
+          "fcp"
+        ]
+      },
+      "aggregation": "p75 per page route (the Core Web Vitals assessment percentile): histogram_quantile(0.75, sum by (le, domain, service, environment, vital, page_route) (rate(platform_web_vitals_seconds_bucket[1h]))). Never averaged across vitals.",
+      "cardinality": "vital (4) × page_route (≤500 per page identity); 14 buckets.",
+      "governance_notes": "New platform_* name submitted under the Registry Ratification Requirement. Decision tree: every domain's web shell emits it with identical meaning, so platform_*; web names the runtime, not a service (rule 1). Requests: the new labels vital and page_route, and the bucket preset web_vitals, whose bounds include the web-vitals good/poor thresholds (INP 0.2/0.5 s, TTFB 0.8/1.8 s, FCP 1.8/3 s, LCP 2.5/4 s). Recorded only with the visitor's telemetry consent. Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_vital_ratings_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "One web-vitals measurement of a vital on a page view, by the library's rating against Google's thresholds (good, needs_improvement, poor). Every vital is counted, CLS included, so the share of good page views is available for all five.",
+      "labels": [
+        "vital",
+        "rating",
+        "page_route"
+      ],
+      "label_values": {
+        "vital": [
+          "lcp",
+          "inp",
+          "cls",
+          "ttfb",
+          "fcp"
+        ]
+      },
+      "aggregation": "Share of good views (the Core Web Vitals pass criterion is ≥ 75 %): sum by (domain, service, environment, vital) (rate(platform_web_vital_ratings_total{rating=\"good\"}[1h])) / sum by (domain, service, environment, vital) (rate(platform_web_vital_ratings_total[1h])).",
+      "cardinality": "vital (5) × rating (3) × page_route (≤500 per page identity).",
+      "governance_notes": "New platform_* name (Registry Ratification Requirement). Exists because CLS cannot be a histogram under the suffix rule (it has no unit), and because the share of good views is what the Core Web Vitals assessment and the proposed SLO use. Requests the new labels vital, rating and page_route. Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_http_client_duration_seconds",
+      "tier": "platform",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "request_duration",
+      "status": "approved",
+      "help": "Wall time of one logical API call made by the browser through the SDK's HTTP client, from the call to its result, retries and token refresh included, as the user experiences it. Calls that ended with no HTTP status are classified like the server's: a caller abort as 4xx/client_error, a timeout or network failure as 5xx/server_error, and are also counted in platform_web_http_client_failures_total. A streamed response (ApiClient.stream, a text/event-stream body read frame by frame) ends this measurement when its response headers arrive; the body is measured by platform_web_http_stream_duration_seconds.",
+      "labels": [
+        "method",
+        "route",
+        "status_class",
+        "error_class",
+        "mfe"
+      ],
+      "aggregation": "Same shape as platform_http_request_duration_seconds, so browser and server latency compare per route: histogram_quantile(0.95, sum by (le, domain, service, environment, route) (rate(platform_web_http_client_duration_seconds_bucket[5m]))). Error ratio: sum(rate(..._count{status_class=\"5xx\"}[5m])) / sum(rate(..._count[5m])).",
+      "cardinality": "method (≤5 used) × route (API templates the page calls, ≤1000) × status_class (3) × mfe (≤100); the realistic product is far smaller, since a route is called by one or two mfes with one or two methods.",
+      "governance_notes": "New platform_* name (Registry Ratification Requirement). Reuses method, route, status_class and error_class with the server's vocabularies. Requests: (1) the existing route label's description be widened from 'Gin route template' to 'route template of the HTTP request (server: the router template; browser: the SDK call template relative to the API base URL)', which is the same value when the gateway strips the /api prefix; (2) the new label mfe. Recorded only with telemetry consent. Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_http_client_failures_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "A browser API call (as in platform_web_http_client_duration_seconds) that ended with no HTTP status, by reason: timeout (the SDK's deadline), network (the request failed below HTTP: offline, DNS, TLS, connection reset, CORS) or aborted (the caller cancelled it, e.g. the user navigated away). The server never sees these, so they exist only on the client.",
+      "labels": [
+        "route",
+        "reason",
+        "mfe"
+      ],
+      "label_values": {
+        "reason": [
+          "timeout",
+          "network",
+          "aborted"
+        ]
+      },
+      "aggregation": "sum by (domain, service, environment, route, reason) (rate(platform_web_http_client_failures_total[5m])); compare with the call rate from platform_web_http_client_duration_seconds_count. aborted is expected and is excluded from error ratios.",
+      "cardinality": "route (≤1000) × reason (3) × mfe (≤100), sparse.",
+      "governance_notes": "New platform_* name (Registry Ratification Requirement). reason takes a per-metric enum, as the existing reason label's description requires. Requests the new label mfe. Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_http_stream_duration_seconds",
+      "tier": "platform",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "web_stream",
+      "status": "approved",
+      "help": "Wall time of one streamed API response read by the browser through the SDK's ApiClient.stream (a text/event-stream body, e.g. an AI draft), from the response headers (the first byte) to the end of the body, by outcome: success, the stream ended as the server finished it; error, it ended abnormally (idle timeout, dropped connection or a size limit). A stream the caller cancelled (the user navigated away, pressed stop, signed out) is not recorded here; it is counted in platform_web_http_stream_failures_total. The wait for the first byte is in platform_web_http_client_duration_seconds.",
+      "labels": [
+        "route",
+        "outcome",
+        "mfe"
+      ],
+      "label_values": {
+        "outcome": [
+          "success",
+          "error"
+        ]
+      },
+      "aggregation": "Typical length: histogram_quantile(0.95, sum by (le, domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_bucket{outcome=\"success\"}[15m]))). Share of streams that ended abnormally: sum by (domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_count{outcome=\"error\"}[5m])) / sum by (domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_count[5m])).",
+      "cardinality": "route (streaming routes only, a handful) × outcome (2) × mfe (≤100); 12 buckets.",
+      "governance_notes": "New platform_* name (Registry Ratification Requirement). Mirrors platform_web_http_client_duration_seconds (route, mfe, the existing outcome label with the subset success and error), without method (streams are POSTs in practice). Requests the new bucket preset web_stream: a draft streams for seconds to minutes, beyond request_duration's range, and the SDK's own idle limit is 45 s. Recorded only with telemetry consent. Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_http_stream_failures_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "A streamed API response (as in platform_web_http_stream_duration_seconds) that did not end as the server finished it, by reason: aborted (the caller cancelled it, or the user signed out or switched workspace), idle_timeout (nothing arrived for the SDK's idle limit, 45 s by default), network (the connection dropped below HTTP) or limit (a frame over 1 MiB or a stream over 16 MiB). A refusal before the first byte is an ordinary API call and appears in platform_web_http_client_duration_seconds.",
+      "labels": [
+        "route",
+        "reason",
+        "mfe"
+      ],
+      "label_values": {
+        "reason": [
+          "aborted",
+          "idle_timeout",
+          "network",
+          "limit"
+        ]
+      },
+      "aggregation": "sum by (domain, service, environment, route, reason) (rate(platform_web_http_stream_failures_total[5m])); compare with the stream rate from platform_web_http_stream_duration_seconds_count. aborted is expected and is excluded from error ratios.",
+      "cardinality": "route (streaming routes only) × reason (4) × mfe (≤100), sparse.",
+      "governance_notes": "New platform_* name (Registry Ratification Requirement). reason takes a per-metric enum, as the existing reason label's description requires; same shape as platform_web_http_client_failures_total. Recorded only with telemetry consent. Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_remote_load_seconds",
+      "tier": "platform",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "dependency_request",
+      "status": "approved",
+      "help": "Wall time to load one micro-frontend module for the page (the SDK's loadRemote: manifest entry, remoteEntry.js with its integrity check, share negotiation, module evaluation), retries included, by outcome: success; failure, the remote is switched off by its kill switch; error, it could not be loaded.",
+      "labels": [
+        "mfe",
+        "outcome"
+      ],
+      "aggregation": "Availability per remote: sum by (domain, service, environment, mfe) (rate(platform_web_remote_load_seconds_count{outcome=\"success\"}[5m])) / sum by (domain, service, environment, mfe) (rate(platform_web_remote_load_seconds_count{outcome!=\"failure\"}[5m])). Latency: histogram_quantile(0.95, sum by (le, mfe) (rate(platform_web_remote_load_seconds_bucket{outcome=\"success\"}[15m]))).",
+      "cardinality": "mfe (≤100) × outcome (3).",
+      "governance_notes": "New platform_* name (Registry Ratification Requirement). Uses the existing outcome label with its standard meanings and the existing dependency_request preset (a remote is a dependency the page loads). Requests the new label mfe. Recorded only with telemetry consent; a failed load is also always logged (remote failed to load). Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_remote_load_failures_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "A micro-frontend load that did not succeed, by reason: disabled (kill switch; outcome failure), timeout, network (entry script or chunk could not be fetched, integrity mismatch included), aborted (the caller cancelled it), incompatible (share negotiation refused the remote's SDK or React version, or the module failed to evaluate).",
+      "labels": [
+        "mfe",
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "disabled",
+          "timeout",
+          "network",
+          "aborted",
+          "incompatible"
+        ]
+      },
+      "aggregation": "sum by (domain, service, environment, mfe, reason) (rate(platform_web_remote_load_failures_total[5m])). incompatible after a release means the remote was built against a newer SDK than the shell provides.",
+      "cardinality": "mfe (≤100) × reason (5), sparse.",
+      "governance_notes": "New platform_* name (Registry Ratification Requirement). reason takes a per-metric enum. Requests the new label mfe. Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_errors_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "An error the SDK captured in the page, by capture point (source): unhandled_error (window error event), unhandled_rejection (unhandledrejection event), boundary (an error a React error boundary caught), chunk_load (a script chunk of the current build could not be loaded; the page reloads once to pick up the new build). One count per error.",
+      "labels": [
+        "source",
+        "mfe"
+      ],
+      "label_values": {
+        "source": [
+          "unhandled_error",
+          "unhandled_rejection",
+          "boundary",
+          "chunk_load"
+        ]
+      },
+      "aggregation": "sum by (domain, service, environment, mfe, source) (rate(platform_web_errors_total[5m])). Normalise per page view with sum(rate(platform_web_vital_ratings_total{vital=\"ttfb\"}[5m])), which counts every consented page view once.",
+      "cardinality": "source (4) × mfe (≤100).",
+      "governance_notes": "New platform_* name (Registry Ratification Requirement). Requests the new label mfe. Decision for governance: the existing source label is described as 'origin system of a change or event'; this metric uses it for the capture point of an error. If governance holds that to be a different meaning, the alternative is a new label capture with the same four values. Ratified by observability governance (names, labels, label values and bucket presets; approval relayed on 2026-12-18): promoted from proposed.",
+      "owner": "platform-reactcommon"
     }
   ],
   "legacyNames": [
@@ -1444,6 +2252,7 @@
     "events_inbox_duplicates_total",
     "events_dlq_forwarded_total",
     "events_oversized_event_type_label_total",
+    "platform_outbox_oldest_pending_age",
     "pgcommon_query_total",
     "pgcommon_query_duration_seconds",
     "pgcommon_pool_acquire_total",

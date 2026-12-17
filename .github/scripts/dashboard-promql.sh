@@ -3,7 +3,7 @@
 # script of the same name. promtool has no offline check for bare expressions, so every panel and
 # template-variable query is written into a temporary rule file (Grafana variables replaced by valid
 # placeholders) and checked with `promtool check rules`. Registry compliance is test/unit/monitoring's
-# and `pnpm metrics:proposal`'s job; this is syntax only.
+# and `pnpm metrics:tier1`'s job; this is syntax only.
 set -euo pipefail
 
 PROMETHEUS_IMAGE="${PROMETHEUS_IMAGE:-prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996}"

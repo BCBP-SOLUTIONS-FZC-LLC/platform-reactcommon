@@ -4,12 +4,12 @@ This repository is where the standard is implemented for the browser: the shell 
 
 | Piece | Location |
 |---|---|
-| Dashboards, alert and recording rules, SLOs, the Tier 1 registry proposal | [`monitoring/`](../../monitoring) (as platform-events and platform-pgcommon) |
+| Dashboards, alert and recording rules, SLOs | [`monitoring/`](../../monitoring) (as platform-events and platform-pgcommon) |
 | Platform Observability Registry (the SDK's copy, generated) | [`contracts/metric-registry.json`](../../packages/frontend-sdk/contracts/metric-registry.json), rendered as [`metric-registry.md`](metric-registry.md); source of truth: platform-gincommon `internal/obsregistry/registry.json` |
 | Page identity (`domain`, `service`, `environment`) | `/core` `initializeCore` (registry vocabulary); the shell is `domain: 'portal'` (design doc §D1) |
 | Domain-shared metrics (Tier 2, registry-driven) | `/metrics` `getDomainMeter({ mfe })` |
 | Service-specific metrics (Tier 3, validated) | `/metrics` `getServiceMeter({ mfe })` |
-| Browser platform metrics (Tier 1, `platform_web_*`) | Proposed; recorded through the instrument port and bound once ratified (§D5, §D6 K) |
+| Browser platform metrics (Tier 1, `platform_web_*`) | Approved (platform-gincommon v2.12.0); recorded through the instrument port, bound by `initializeMetrics` (§D5, §D6 K) |
 | Compliance checks for a remote's CI | `/testing` `renderMetricInventory()` → gincommon `metricslint check` |
 | Parity of the SDK's checks with `metricslint` | `pnpm metrics:parity` (CI: *Validate / Contracts*) |
 | Logs and traces | `/logging`, `/tracing`: OTLP/HTTP to `/otel`, gincommon's field names, redaction and sampler |
@@ -38,8 +38,8 @@ The Collector runs as two tiers. The reference configuration is `examples/collec
 real Collector image by `pnpm test-collector` (CI job `collector`) and used by the integrated stack:
 - **gateway** (`gateway.yaml`, behind `/otel/*`, any number of replicas):
   - keeps only the SDK's resource attributes on traces and logs (`service.name`, `service.version`, `service.namespace`, `deployment.environment.name`), and none on metrics (their `domain`, `service` and `environment` labels say the same; a `service.version` would split a series after a deploy, a forged `service.name` would mint series), because anyone can POST to `/otel`: per-browser or made-up ones (`service.instance.id`, `browser.*`, `user_agent.*`, …) are removed;
-  - allowlists metric names (a Tier 1 name of the proposal, or a `<domain>_*` name matching the `domain` label, with a unit suffix);
-  - allowlists label keys: on a Tier 1 or Tier 2 metric the registry's and the Tier 1 proposal's; on a Tier 3 metric snake_case keys that are not prohibited, at most 8 besides `domain`, `service`, `environment`;
+  - allowlists metric names (a registered `platform_web_*` name, or a `<domain>_*` name matching the `domain` label, with a unit suffix);
+  - allowlists label keys: on a Tier 1 or Tier 2 metric the registry's; on a Tier 3 metric snake_case keys that are not prohibited, at most 8 besides `domain`, `service`, `environment`;
   - allowlists label values (the registry vocabulary, this deployment's environment), records a `page_route` over 64 characters as `unknown`, and cuts any value at 128 characters;
   - routes every point of one metric stream to the same aggregator (`loadbalancing`, `routing_key: streamID`).
 - **aggregator** (`aggregator.yaml`): stamps each delta with the time it arrived, then converts delta to
@@ -91,15 +91,15 @@ drafts.add(1, { outcome: 'ok' });
 
 A violation throws `InvalidMetricError`. A Tier 3 label keeps at most 100 distinct values; further values become `__other__`.
 
-## Tier 1 browser metrics (proposed)
+## Tier 1 browser metrics
 
-Recorded through an internal instrument port by `/http`, `/mfe` and `/react`, so those subpaths never import metric names. The port is a no-op until governance ratifies the names (design doc §D5, §D6 K). Ratifying them adds them to the registry, and from then they appear in [`metric-registry.md`](metric-registry.md).
+Recorded through an internal instrument port by `/http`, `/mfe` and `/react`, so those subpaths never import metric names. The names were ratified in platform-gincommon v2.12.0 (design doc §D5, §D6 K) and are in [`metric-registry.md`](metric-registry.md). `initializeMetrics` installs the real port (a no-op before it, and after `shutdownMetrics`); `startWebVitals()` reports the Core Web Vitals through the `web-vitals` library.
 
-- **The submission:** [tier1-ratification.md](tier1-ratification.md). It covers the decisions requested, the dependencies of each metric (what it needs and what uses it), the proposed SLOs, and how far logs and traces go in the meantime.
-- **The entries:** [tier1-proposal.md](tier1-proposal.md), generated from [`monitoring/registry/platform-web.proposal.json`](../../monitoring/registry/platform-web.proposal.json). That file is in gincommon's registry schema and is merged as-is once ratified.
+- **The submission:** [tier1-ratification.md](tier1-ratification.md), kept as the record: the decisions that were requested, the dependencies of each metric (what it needs and what uses it), the SLOs, and how far logs and traces go without the metrics.
+- **The entries:** [metric-registry.md](metric-registry.md) (generated from the registry copy in `contracts/`); the source is platform-gincommon's `internal/obsregistry/registry.json`, `owner: platform-reactcommon`, `approved`.
 - **What uses them:**
   - the dashboard [`monitoring/grafana/platform-web.json`](../../monitoring/grafana/platform-web.json);
-  - the rules [`monitoring/prometheus/platform-web.rules.yml`](../../monitoring/prometheus/platform-web.rules.yml). They are all in `*.proposed` groups with `metric_status: proposed` until ratification;
+  - the rules [`monitoring/prometheus/platform-web.rules.yml`](../../monitoring/prometheus/platform-web.rules.yml). they are in the `platform_web.recording` and `platform_web.alerts` groups;
   - the runbooks in [runbooks.md](runbooks.md).
 - **Label notes:**
   - **CLS** is unitless, so it appears only in the ratings counter.
@@ -152,8 +152,8 @@ The `ParentBased` sampler uses **Go's `TraceIDRatioBased` algorithm** for roots 
 | The registry copy equals what the pinned gincommon commit generates | `pnpm contracts:check` (*Validate / Contracts*) |
 | The SDK's registration checks agree with `metricslint` | `pnpm metrics:parity` (*Validate / Contracts*) |
 | The SDK's own inventory passes `metricslint check -strict` | `pnpm metrics:parity` |
-| The Tier 1 proposal, merged into the pinned registry, passes `metricslint registry` and `check -strict`; `monitoring/` references only registered or proposed metrics (`metricslint refs`) | `pnpm metrics:proposal` (*Validate / Contracts*) |
-| Dashboards and rules: label vocabulary, `*.proposed` groups, runbooks, every proposed metric used, enums equal to the SDK's | `test/unit/monitoring` (`pnpm test`) |
+| The `platform_web_*` entries of the pinned registry are approved, a sample scrape of each passes `metricslint check -strict`, and `monitoring/` references only registered metrics (`metricslint refs`) | `pnpm metrics:tier1` (*Validate / Contracts*) |
+| Dashboards and rules: label vocabulary, no `*.proposed` groups, runbooks, every `platform_web_*` metric used, enums equal to the SDK's | `test/unit/monitoring` (`pnpm test`) |
 | Rules: `promtool check` and alert unit tests; dashboards: PromQL syntax | `pnpm run rules-check`, `pnpm run dashboards-check` (*Validate / Quality*) |
 | `metric-registry.md` is current | `pnpm docs:check` (*Validate / Quality*) |
 | A remote's metrics | In the remote's CI: `renderMetricInventory()` piped to `metricslint check` |
@@ -172,7 +172,7 @@ Submitted in [tier1-ratification.md](tier1-ratification.md), which also lists tw
 
 | Item | Design doc |
 |---|---|
-| The nine `platform_web_*` metrics ([tier1-proposal.md](tier1-proposal.md); `proposed`, `owner: platform-reactcommon`) | §C1 `/metrics`, §D5 |
+| The nine `platform_web_*` metrics ([metric-registry.md](metric-registry.md); `approved`, `owner: platform-reactcommon`) | §C1 `/metrics`, §D5 |
 | Four new labels: `page_route`, `mfe`, `vital`, `rating` (the existing `reason`, `outcome` and `source` labels take the per-metric enums above) | §C1 `/metrics`, §D5 |
 | The `web_vitals` bucket preset | §D5 |
 | The SDK as an emitter of `platform_telemetry_label_overflow_total` | §D5 |

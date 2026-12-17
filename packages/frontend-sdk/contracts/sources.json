@@ -4,7 +4,7 @@
     "platform-gincommon": {
       "repo": "BCBP-SOLUTIONS-FZC-LLC/platform-gincommon",
       "path": "go/platform-gincommon",
-      "sha": "fbf57c5a692175b025098d3802f12d38eb34db0a"
+      "sha": "d9c9f4f81fbce9a2aead25f74a1234c10ac0664a"
     },
     "platform-events": {
       "repo": "BCBP-SOLUTIONS-FZC-LLC/platform-events",
@@ -19,7 +19,7 @@
     "platform-fastapicommon": {
       "repo": "BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon",
       "path": "python/platform-fastapicommon",
-      "sha": "b0fcdfd6e3bacbf5bb15652f219b0d7aee45a09e"
+      "sha": "98ba011c06d2184d9d1104841934cd6b61bca980"
     },
     "platform-interop-tests": {
       "repo": "BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests",

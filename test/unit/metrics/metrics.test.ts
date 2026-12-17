@@ -526,8 +526,10 @@ describe('renderMetricInventory', () => {
 });
 
 describe('startWebVitals', () => {
-  it('records nothing until the Tier 1 binding (design doc §D6 K)', () => {
-    expect(() => startWebVitals()).not.toThrow();
-    expect(renderMetricInventory()).toBe('');
+  it('is idempotent and never throws; the recording is covered in platform-instruments.test.ts', () => {
+    expect(() => {
+      startWebVitals();
+      startWebVitals();
+    }).not.toThrow();
   });
 });

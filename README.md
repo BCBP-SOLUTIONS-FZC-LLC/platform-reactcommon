@@ -25,7 +25,7 @@ It is also the browser's side of IAM: Keycloak sign-in with tokens kept in memor
 | **Sign-in in the browser**: Authorization Code + PKCE against Keycloak, tokens in a closure (never storage), silent restore, single-flight refresh per tab, idle timeout, logout, workspace switch, step-up | Token validation and identity headers: Envoy `jwt_authn` + IAM AuthZ Enrichment validate the token and inject identity. The browser never sends `x-user-id`, `x-tenant-id`, … |
 | **UI permissions** (`hasPermission`, `<Can>`) from the user's roles | Authorization decisions: the gateway and services. UI permissions are hints |
 | The **`ApiClient`**: route templates, correlation headers, token only to the page's origin, retries, 401 refresh, RFC 9457 problems | The APIs themselves, rate limiting, CORS (same-origin through CloudFront) |
-| **Telemetry export** over OTLP/HTTP to `/otel`: correlated, redacted, consent-gated, bounded queues; registry rules for metrics | The OTel Collector, Tempo, Loki, Mimir, Grafana; ratifying `proposed` metrics (observability governance) |
+| **Telemetry export** over OTLP/HTTP to `/otel`: correlated, redacted, consent-gated, bounded queues; registry rules for metrics | The OTel Collector, Tempo, Loki, Mimir, Grafana; ratifying new registry entries (observability governance) |
 | **Micro-frontend runtime**: the remote manifest, `loadRemote`, kill switches, chunk-load recovery, new-version detection; the shared-module map (`@bcbp-solutions-fzc-llc/webpack-preset`) | CloudFront, S3 and the deploy pipeline (`examples/cloudfront` documents what they must do) |
 | **UI support**: i18n (ICU-lite, RTL), formatting, HTML sanitizing, the Trusted Types policy | UI components and the design system (`@bcbp-solutions-fzc-llc/ui`) |
 | **Per-tenant browser storage** that refuses token-like keys | IAM APIs (PUB-1 resolve, P-35 session context): the shell implements them as ports over the `ApiClient` |
@@ -193,7 +193,7 @@ L2  tracing · logging · metrics     L5  react · testing
 | `PlatformRuntime` (`globalThis[Symbol.for('@bcbp-solutions-fzc-llc/frontend-sdk')]`) | One registry per page (identity, consent, config, session, token source, flags, permissions, manifest, i18n, change listeners) shared by every SDK copy; a second copy logs one error and binds to it when its version is compatible (the same major, or for a pre-release the same version) |
 | OIDC provider (`/auth`) | Holds tokens in a closure; per-tab refresh lineage; `BroadcastChannel('platform-auth')` for `logout` / `workspace-switched` (never a token) |
 | Export pipelines (`/tracing`, `/logging`, `/metrics`) | OTLP/HTTP to `/otel`; drop-oldest bounded queues; consent gates; beacon on page hide |
-| Instrument port (`src/internal/instruments.ts`) | Where `/http`, `/mfe` and `/react` record platform metrics without importing names; a no-op until the Tier 1 names are ratified |
+| Instrument port (`src/internal/instruments.ts`) | Where `/http`, `/mfe` and `/react` record platform metrics without importing names; a no-op until `initializeMetrics` binds the ratified Tier 1 names |
 
 ### Browser storage and messaging
 
@@ -467,7 +467,7 @@ pnpm verify
 | `pnpm docs:sync` / `docs:check` | Generated docs and the diagram blocks in ARCHITECTURE.md |
 | `pnpm metrics:parity` | The SDK's metric checks vs gincommon's `metricslint` |
 | `pnpm publish:check` | The packed tarballs (`dist-packages/`) are publishable to GitHub Packages: scope, registry, repository link, `engines.node` `>=22`, a `README.md` in each tarball, one version, no `workspace:` specifiers; `--dist-tag` prints the tag a release uses |
-| `pnpm metrics:proposal` | The Tier 1 registry proposal merged into gincommon's registry, judged by `metricslint` (`registry`, `check -strict`, `refs` on `monitoring/`); `--emit <file>` writes the candidate `registry.json` |
+| `pnpm metrics:tier1` | The `platform_web_*` entries of gincommon's pinned registry, judged by `metricslint` (`registry`, `check -strict` on a sample scrape, `refs` on `monitoring/`) |
 | `pnpm run rules-check` / `dashboards-check` | `promtool` check and unit tests for `monitoring/prometheus`, and the dashboards' PromQL syntax (Docker) |
 | `pnpm examples:check` | CSP and sharing checks on the example builds (after `pnpm build`) |
 | `pnpm run test-browser` | Playwright in Chromium, Firefox and WebKit under the production CSP (`--project=<engine>` for one; `test-browser-install` once) |
@@ -716,7 +716,7 @@ The SDK reads none in the browser (its configuration is `runtime.json`, above). 
 | `OBSERVABILITY_DOMAIN` · `ENVIRONMENT` | `portal` · `test` | `test/testenv` (also from `.env`) | The page identity the suites boot with |
 | `SMOKE_BASE_URL` | unset (in-process) | `test/smoke` | Run the smoke suite against a deployed shell |
 | `BROWSER_TEST_PORT` | random | `test/browser` | The browser suite's local server port |
-| `PLATFORM_ROOT` · `IAM_REPOS_DIR` | `../..` · `../../../XPertPMS/IAM` | `contracts:sync`, `metrics:parity`, `metrics:proposal` | Where the pinned sibling repositories are checked out |
+| `PLATFORM_ROOT` · `IAM_REPOS_DIR` | `../..` · `../../../XPertPMS/IAM` | `contracts:sync`, `metrics:parity`, `metrics:tier1` | Where the pinned sibling repositories are checked out |
 | `IAM_ROOT` | `../../../XPertPMS/IAM` | `stack-up` (`prepare.mjs`, `docker-compose.yml`) | The IAM services the stack builds |
 | `SHARED_ROOT` | `../..` | `docker-compose.yml` | The platform libraries `go-probe` builds from (interop-tests, gincommon, events, pgcommon) |
 | `GO_PRIVATE_TOKEN` | `gh auth token` | `stack-up` | Private Go modules for the IAM images; a BuildKit secret only |
@@ -743,19 +743,20 @@ The SDK reads none in the browser (its configuration is `runtime.json`, above). 
 
 ## Observability
 
-**SLOs.** The SDK defines no SLO of its own. The proposed browser metrics (below) are what client-side SLOs and alerts will be built on; [runbooks.md](docs/observability/runbooks.md) lists the alerts proposed for them.
+**SLOs.** The SDK defines no SLO of its own. The browser metrics (below) are what client-side SLOs and alerts are built on; [runbooks.md](docs/observability/runbooks.md) lists the alerts on them.
 
 ### Metrics
 
 This follows the [Enterprise Platform Observability Standard](docs/observability/README.md)'s three tiers. The page identity (`domain`, `service`, `environment`) is injected centrally, never declared at a call site.
 
-- **Tier 1, `platform_web_*` (emitted by the SDK, proposed):**
+- **Tier 1, `platform_web_*` (emitted by the SDK, approved in platform-gincommon v2.12.0):**
   - `platform_web_http_client_duration_seconds`, `platform_web_http_client_failures_total`;
+  - `platform_web_http_stream_duration_seconds`, `platform_web_http_stream_failures_total` (`ApiClient.stream` bodies);
   - `platform_web_remote_load_seconds`, `platform_web_remote_load_failures_total`;
   - `platform_web_errors_total`;
   - `platform_web_vitals_seconds`, `platform_web_vital_ratings_total`.
 
-  They're recorded through the instrument port and stay no-ops until governance ratifies the names (design doc §D5, §D6 K). The submission, with semantic definitions, labels, dependencies, SLOs and the interim logs-and-traces coverage: [tier1-ratification.md](docs/observability/tier1-ratification.md); the entries: [tier1-proposal.md](docs/observability/tier1-proposal.md) (generated from `monitoring/registry/platform-web.proposal.json`). The dashboard and rules that use them are in `monitoring/`.
+  They're recorded through the instrument port, which `initializeMetrics` binds (nothing is recorded before it, or without telemetry consent); `startWebVitals()` reports the vitals with `web-vitals`. The record of the submission, with dependencies, SLOs and the interim logs-and-traces coverage: [tier1-ratification.md](docs/observability/tier1-ratification.md); the entries: [metric-registry.md](docs/observability/metric-registry.md) (generated). The dashboard and rules that use them are in `monitoring/`.
 - **Tier 2, `<domain>_*`:** registry entries only, through `getDomainMeter`.
 - **Tier 3, `<domain>_<service>_*`:** free to add through `getServiceMeter`, validated at registration and by `metricslint` in the remote's CI.
 
@@ -763,13 +764,12 @@ The registry the SDK validates against: [metric-registry.md](docs/observability/
 
 ### Alerts and dashboards
 
-Proposed with the Tier 1 metrics and inactive until they are ratified:
+Built on the Tier 1 metrics (active once a shell sends data):
 
 | File | Contents |
 |---|---|
 | [`monitoring/prometheus/platform-web.rules.yml`](monitoring/prometheus/platform-web.rules.yml) | Recording and alert rules on `platform_web_*` (unit-tested by `platform-web.rules.test.yml` with `promtool`) |
 | [`monitoring/grafana/platform-web.json`](monitoring/grafana/platform-web.json) | The web dashboard |
-| [`monitoring/registry/platform-web.proposal.json`](monitoring/registry/platform-web.proposal.json) | The proposed registry entries (source of `tier1-proposal.md`) |
 
 Per-alert runbooks: [runbooks.md](docs/observability/runbooks.md).
 
@@ -933,7 +933,7 @@ None is deployed yet; [`examples/shell`](examples/shell) and [`examples/remote-t
 | Business validation and domain logic | Each remote and its services |
 | UI components and design system | `@bcbp-solutions-fzc-llc/ui` |
 | Collector, Tempo, Loki, Mimir, Grafana | Platform observability infrastructure |
-| Ratifying `proposed` metrics | Observability governance (registry PRs in platform-gincommon) |
+| Ratifying new registry entries | Observability governance (registry PRs in platform-gincommon) |
 | CloudFront, S3, WAF, deploys | Infrastructure (`examples/cloudfront` documents the requirements) |
 
 Keeping scope to **identity, data access, errors, observability and the micro-frontend runtime** keeps the SDK safe to upgrade across every app without business-logic risk.
@@ -952,7 +952,7 @@ Keeping scope to **identity, data access, errors, observability and the micro-fr
 | [`docs/observability/README.md`](docs/observability/README.md) | The observability standard in the SDK |
 | [`docs/observability/metric-registry.md`](docs/observability/metric-registry.md) | Generated registry inventory (`pnpm docs:sync`) |
 | [`docs/observability/migration.md`](docs/observability/migration.md) | Moving an existing app onto the SDK |
-| [`docs/observability/runbooks.md`](docs/observability/runbooks.md) | Frontend runbooks and proposed alerts |
+| [`docs/observability/runbooks.md`](docs/observability/runbooks.md) | Frontend runbooks and alerts |
 | [`docs/problem-details/`](docs/problem-details/README.md) | RFC 9457 in the browser; generated type registry |
 | [`packages/frontend-sdk/contracts/README.md`](packages/frontend-sdk/contracts/README.md) | Each generated contract and its source |
 | [VERSIONING.md](VERSIONING.md) | SemVer rules, public API, Module Federation and versions, release process, compatibility matrix |

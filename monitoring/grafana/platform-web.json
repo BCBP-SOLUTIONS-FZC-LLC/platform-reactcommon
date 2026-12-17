@@ -4,10 +4,9 @@
   "tags": [
     "platform",
     "web",
-    "frontend",
-    "proposed"
+    "frontend"
   ],
-  "description": "Tier 1 browser metrics recorded by @bcbp-solutions-fzc-llc/frontend-sdk for every web shell and its remotes. Every metric here is PROPOSED (monitoring/registry/platform-web.proposal.json) and awaits governance ratification; until then the SDK records none of them and the panels are empty. docs/observability/tier1-ratification.md.",
+  "description": "Tier 1 browser metrics recorded by @bcbp-solutions-fzc-llc/frontend-sdk for every web shell and its remotes. Every metric here is approved in platform-gincommon's registry (v2.12.0) and recorded by the SDK once initializeMetrics runs with telemetry consent. docs/observability/tier1-ratification.md.",
   "schemaVersion": 39,
   "version": 1,
   "editable": true,
@@ -146,7 +145,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Share of remote loads that succeeded (kill-switched loads excluded): the remote availability SLI (SLO 99.9%). Proposed metric platform_web_remote_load_seconds.",
+      "description": "Share of remote loads that succeeded (kill-switched loads excluded): the remote availability SLI (SLO 99.9%). Metric platform_web_remote_load_seconds.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -291,7 +290,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "timeout, network and aborted calls: the server never sees these. Proposed metric platform_web_http_client_failures_total.",
+      "description": "timeout, network and aborted calls: the server never sees these. Metric platform_web_http_client_failures_total.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -379,7 +378,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Core Web Vitals assessment: at least 75% of page views good on LCP, INP and CLS (the vitals SLO). Proposed metric platform_web_vital_ratings_total.",
+      "description": "Core Web Vitals assessment: at least 75% of page views good on LCP, INP and CLS (the vitals SLO). Metric platform_web_vital_ratings_total.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -616,7 +615,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "aborted (the caller cancelled), idle_timeout, network and limit. Proposed metric platform_web_http_stream_failures_total.",
+      "description": "aborted (the caller cancelled), idle_timeout, network and limit. Metric platform_web_http_stream_failures_total.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -649,7 +648,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "From the first byte to the end of the body. Proposed metric platform_web_http_stream_duration_seconds.",
+      "description": "From the first byte to the end of the body. Metric platform_web_http_stream_duration_seconds.",
       "gridPos": {
         "h": 8,
         "w": 12,

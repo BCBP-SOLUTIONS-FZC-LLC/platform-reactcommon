@@ -12,6 +12,19 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Added (2026-12-18 — Tier 1 metrics binding, design step 15)
+
+- **`/metrics`: the instrument port is bound.** The nine `platform_web_*` metrics were ratified in platform-gincommon v2.12.0 (PRs #89, #90; platform-fastapicommon re-vendored them in #110). `initializeMetrics` installs `platformInstruments()` (`src/metrics/metrics.ts`) on the runtime: `httpClient` → `platform_web_http_client_duration_seconds` (+ `…_failures_total` when the call had no HTTP status), `httpStream` → `platform_web_http_stream_duration_seconds` (`complete` = `success`; `idle_timeout`/`network`/`limit` = `error`; `aborted` has no duration) and `platform_web_http_stream_failures_total`, `remoteLoad` → `platform_web_remote_load_seconds` / `…_failures_total`, `webError` → `platform_web_errors_total`. Points go through the same label, vocabulary and cardinality checks as Tier 2/3; `shutdownMetrics` puts the no-op port back. *Previously:* a no-op.
+- **`startWebVitals()`** reports LCP, INP, TTFB and FCP in `platform_web_vitals_seconds` and every vital (CLS included) in `platform_web_vital_ratings_total`, by the `web-vitals` rating, on the page's registered route. New dependency `web-vitals` (6.2.3), loaded with a dynamic import. *Previously:* a no-op.
+- **Tests:** `test/unit/metrics/platform-instruments.test.ts` (each hook through an in-memory exporter; the stream outcome mapping; vocabulary drops; vitals with a fake library).
+
+### Changed (2026-12-18 — the Tier 1 proposal is retired)
+
+- `monitoring/registry/platform-web.proposal.json`, its generated `docs/observability/tier1-proposal.md`, `scripts/lib/proposal.ts` and `pnpm metrics:proposal` are removed; `pnpm metrics:tier1` judges the approved entries of the pinned registry instead (`registry`, `check -strict` on a sample scrape with no proposed-owner allowance, `refs` on `monitoring/`).
+- Contracts re-synced against platform-gincommon v2.12.0 (`contracts/` and `src/internal/generated/`; the other pins unchanged except platform-fastapicommon, now at its v2.12.0 vendoring).
+- Rules: `platform_web.proposed.*` groups are now `platform_web.recording` / `platform_web.alerts`, `metric_status: proposed` is dropped; `test/unit/monitoring` fails if either comes back. The runbooks and the dashboard no longer say "proposed".
+- Reference Collector: the gateway allowlists the nine ratified names (including the two stream ones) and the ten registry domains (`llm`, `commercial` added); `examples/collector/test` reads them from the registry. A deployed Collector's allowlist needs the same entries.
+
 ### Added (2026-12-18 — Tier 1 proposal for streamed responses)
 
 - **Documentation and monitoring only; no package change.** `monitoring/registry/platform-web.proposal.json` proposes two more entries for the Platform Observability Registry, `platform_web_http_stream_duration_seconds` (`route`, `outcome` success or error, `mfe`) and `platform_web_http_stream_failures_total` (`route`, `reason` aborted, idle_timeout, network or limit, `mfe`), with the bucket preset `web_stream` (1 to 300 s), for the SDK's `httpStream` hook; the entry for `platform_web_http_client_duration_seconds` now says a streamed response ends it at the headers. The proposal is nine metrics. The reference Collector's browser allowlist (`examples/collector/gateway.yaml`) names the two new metrics, or it would drop them. Added a dashboard row and three recording rules (`*.proposed` groups), and [`docs/handoff/gincommon-stream-metrics-handoff.md`](docs/handoff/gincommon-stream-metrics-handoff.md) for platform-gincommon and governance. `pnpm metrics:proposal` passes (124 metrics). Still waiting: ratification, then binding `httpStream` in `/metrics`.

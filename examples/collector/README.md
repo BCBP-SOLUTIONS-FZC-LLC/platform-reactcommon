@@ -7,7 +7,7 @@ anything**: Platform observability runs the Collector and takes these files as t
 |---|---|
 | `gateway.yaml` | Tier 1, behind the distribution's `/otel/*` (any number of replicas): resource and label allowlists, metric streams routed to one aggregator |
 | `aggregator.yaml` | Tier 2: re-stamps each delta with its arrival time, then delta → cumulative for Mimir |
-| `test/allowlist.test.ts` | Keeps the gateway's lists equal to the metric registry and the Tier 1 proposal (`pnpm test`) |
+| `test/allowlist.test.ts` | Keeps the gateway's lists equal to the metric registry (`pnpm test`) |
 
 `pnpm run test-collector` runs two gateways and two aggregators in the Collector image (Docker; CI job
 `collector`).
@@ -21,8 +21,8 @@ what the SDK can send and nothing else:
 |---|---|---|
 | Resource attributes (traces, logs) | `service.name`, `service.version`, `service.namespace`, `deployment.environment.name` | removed |
 | Resource attributes (metrics) | none: `domain`, `service` and `environment` are labels; `service.version` would split a series after a deploy, and `service.name` (Prometheus `job`, `target_info`) would let a POST mint series | removed |
-| Metric names | a Tier 1 name of the proposal (`platform_web_vitals_seconds`, …), or a `<domain>_*` name matching the `domain` label with a `_total` / `_seconds` / `_bytes` suffix | point dropped |
-| Label keys, Tier 1 and Tier 2 (the proposal's and the registry's metric names) | the registry's labels (`contracts/metric-registry.json`) and the Tier 1 proposal's (`page_route`, `mfe`, `vital`, `rating`) | key removed |
+| Metric names | a registered Tier 1 name (`platform_web_vitals_seconds`, …), or a `<domain>_*` name matching the `domain` label with a `_total` / `_seconds` / `_bytes` suffix | point dropped |
+| Label keys, Tier 1 and Tier 2 (the registry's metric names) | the registry's labels (`contracts/metric-registry.json`, including `page_route`, `mfe`, `vital`, `rating`) | key removed |
 | Label keys, Tier 3 (any other `<domain>_<service>_*`) | snake_case keys (≤ 64 characters) that are not prohibited (`user_id`, `email`, `*_id`, `*_token`, …: the registry's list); `domain`, `service`, `environment` and at most 8 others | key removed |
 | Label values | the registry vocabulary for `domain`, `vital`, `rating`; the patterns for `service`, `mfe`, `page_route`; this deployment's `environment` | point dropped |
 | `page_route` length | at most 64 characters | recorded as `unknown` |
