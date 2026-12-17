@@ -23,7 +23,7 @@ From `platform-reactcommon-post-event-stream.md` (Frontend, for `mfe-drafting`; 
 - **`examples/cloudfront/README.md`: "Streaming responses on `/api/*`"**, the requirements for CloudFront, WAF and the gateway, to verify per environment (nothing here exercises the real path).
 - **`/problem`: `parseProblemBody(json, { status?, requestId? })`**, the same rules and size bound as `parseProblemResponse`, for a stream's `error` frame.
 - **`/testing`: `mockSse(frames, { status?, headers?, dropAfter? })`**, a `text/event-stream` Response for a `mockApi` route (frames with `event`, `data`, `comment`, `delayMs`).
-- **Internal:** `PlatformInstruments.httpStream` (optional; outcome `complete`, `aborted`, `idle_timeout`, `network`, `limit`). `/metrics` does not register it yet, so no metric name is added.
+- **Internal:** `PlatformInstruments.httpStream` (optional; outcome `complete`, `aborted`, `idle_timeout`, `network`, `limit`). `/metrics` does not register it yet, so no metric name is added. Decision: no provisional metric names before the Tier 1 contract is ratified (LLD §15).
 - **Browser test:** `test/browser/http.spec.ts` `stream()` runs in Chromium, Firefox and WebKit against a new POST `/api/sse` route of the test server: frames delivered before the response ends, a comment skipped, multi-byte text split across chunks, a drop (`NetworkError`), silence (`TimeoutError`), `close()` and an abort (no throw).
 - Not done: the interop pair against a `fastapicommon` `StreamingResponse`. The interop suite is the separate `platform-interop-tests` repository, pinned by sha in `ci.yml` and `release.yml`; it needs a pair added there, then the pin moved. Identity headers stay forbidden (the ask's §6: the operator route is R&G's to fix).
 

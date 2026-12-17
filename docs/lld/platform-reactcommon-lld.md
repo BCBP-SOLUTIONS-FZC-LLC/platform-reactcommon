@@ -845,7 +845,7 @@ See ARCHITECTURE.md § Testing strategy. Key guarantees under test:
 
 | Item | State | Effect until closed |
 |---|---|---|
-| Tier 1 `platform_web_*` metrics (design step 15) | Waiting on governance ratification (§D5, §D6 K) | The instrument port is a no-op; `startWebVitals` records nothing |
+| Tier 1 `platform_web_*` metrics (design step 15) | Waiting on governance ratification (§D5, §D6 K) | The instrument port is a no-op; `startWebVitals` records nothing. Includes `httpStream` (the end of an `ApiClient.stream` body, `outcome` `complete` / `aborted` / `idle_timeout` / `network` / `limit`): the hook is ready, no provisional metric name is introduced. Remaining: bind the approved names and validate emission |
 | OTLP → Prometheus name translation check for `platform_web_*` | Deferred to step 15 | — |
 | Gateway issues from the integrated run (3: Envoy's own errors are not problem+json; 9: JWKS cache on key rotation; 14: `x-request-id` rewritten) | Open with Platform; IAM offers the two-phase key-rotation runbook | The SDK reads the gateway's plain replies as synthetic problems |
 | Reference Collector deployment | `examples/collector` is a reference; the platform Collector is deployed by Platform observability | The browser's metrics need the two tiers (§7.6) to aggregate correctly |
