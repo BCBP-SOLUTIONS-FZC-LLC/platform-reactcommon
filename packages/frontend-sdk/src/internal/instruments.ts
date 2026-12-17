@@ -14,6 +14,11 @@ export interface PlatformInstruments {
       reason?: 'timeout' | 'network' | 'aborted';
     },
   ): void;
+  /** The end of an `ApiClient.stream()` body (httpClient recorded the status at the first byte). Optional: older implementers keep working. */
+  httpStream?(
+    seconds: number,
+    l: { method: string; route: string; outcome: 'complete' | 'aborted' | 'idle_timeout' | 'network' | 'limit'; mfe: string },
+  ): void;
   remoteLoad(
     seconds: number,
     l: {
@@ -27,6 +32,7 @@ export interface PlatformInstruments {
 
 export const NOOP_INSTRUMENTS: PlatformInstruments = Object.freeze({
   httpClient: () => {},
+  httpStream: () => {},
   remoteLoad: () => {},
   webError: () => {},
 });

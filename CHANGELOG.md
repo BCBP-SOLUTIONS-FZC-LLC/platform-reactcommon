@@ -12,6 +12,17 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Added (2026-12-18 — streaming a POST response: `ApiClient.stream`)
+
+From `platform-reactcommon-post-event-stream.md` (Frontend, for `mfe-drafting`; LLM-FE-Q3): R&G's answer and draft routes are POST requests that answer `text/event-stream`, which `request()` (it reads the body with `res.text()` under a 35 s deadline, and retries POST with `unsafe`) and `openEventStream` (GET, ticket, auto-reconnect) cannot read. Additive: web-shell upgrades first (the SDK is a strict singleton), then `mfe-drafting`.
+
+- **`/http`: `ApiClient.stream(method, template, options)`** returns an `ApiStream` (`status`, `headers`, `requestId`, `traceId`, `close()`, and `for await` over `StreamFrame { event, data, id }`) once 2xx headers arrive. Before the first byte it is `post()`'s pipeline (token on the page origin, one 401 refresh, forbidden headers refused, `Idempotency-Key` (generated for POST; pass `idempotencyKey` to repeat a call), trace headers, problems, metrics, span); `firstByteTimeoutMs` (default `api.timeoutMs`) is the only deadline and `retry` applies before the first byte only. After it: no retry, no total deadline, `idleTimeoutMs` (default 45 s, reset by every chunk, comments included), frame size 1 MiB and stream size 16 MiB bounds. A drop throws `NetworkError`, an idle stream `TimeoutError`; `close()` or an abort of `signal` ends the iterator without throwing. New: `src/http/sse.ts` (WHATWG parser), types `ApiStream`, `StreamFrame`, `StreamOptions`. Tests: `test/unit/http/api-stream.test.ts`. `ApiClient` gains a required `stream` member, so a hand-written `ApiClient` fake needs one (a function that rejects is enough).
+- **`/problem`: `parseProblemBody(json, { status?, requestId? })`**, the same rules and size bound as `parseProblemResponse`, for a stream's `error` frame.
+- **`/testing`: `mockSse(frames, { status?, headers?, dropAfter? })`**, a `text/event-stream` Response for a `mockApi` route (frames with `event`, `data`, `comment`, `delayMs`).
+- **Internal:** `PlatformInstruments.httpStream` (optional; outcome `complete`, `aborted`, `idle_timeout`, `network`, `limit`). `/metrics` does not register it yet, so no metric name is added.
+- **Browser test:** `test/browser/http.spec.ts` `stream()` runs in Chromium, Firefox and WebKit against a new POST `/api/sse` route of the test server: frames delivered before the response ends, a comment skipped, multi-byte text split across chunks, a drop (`NetworkError`), silence (`TimeoutError`), `close()` and an abort (no throw).
+- Not done: the interop pair against a `fastapicommon` `StreamingResponse`. The interop suite is the separate `platform-interop-tests` repository, pinned by sha in `ci.yml` and `release.yml`; it needs a pair added there, then the pin moved. Identity headers stay forbidden (the ask's §6: the operator route is R&G's to fix).
+
 ### Changed (2026-12-05 — a flaky e2e test: diagnostics and a retry)
 
 - **Tests only; no package change.** `test/e2e/shell.test.tsx` "the session context retries are bounded" failed twice on the React 19.0.0 floor job (the page was empty at the wait on the input) and could not be reproduced locally, at React 19.0.0 or the latest 19.x, in 12 runs of the test and 8 of the file under CPU load. `until()` now logs how many turns it ran, the real time at turn 200, the time spent and the pending fake timers when it gives up (also on an attempt that is retried), and that one test retries twice. Remove the retry once a failure's log names the cause.

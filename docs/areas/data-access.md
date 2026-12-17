@@ -6,7 +6,7 @@ One way to call platform APIs, with the platform's conventions built in: route t
 
 | Subpath | What it does | Main exports |
 |---|---|---|
-| `/http` | The `ApiClient`: `get`, `post`, `put`, `patch`, `delete` on route templates such as `'/tenders/:id'` | `createApiClient`, `setTokenSource`, `isOnline`, `subscribeOnline`, `FORBIDDEN_REQUEST_HEADERS`, types `ApiClient`, `RequestOptions`, `ApiResponse`, `TokenSource` |
+| `/http` | The `ApiClient`: `get`, `post`, `put`, `patch`, `delete`, `stream` on route templates such as `'/tenders/:id'` | `createApiClient`, `setTokenSource`, `isOnline`, `subscribeOnline`, `FORBIDDEN_REQUEST_HEADERS`, `openEventStream`, types `ApiClient`, `RequestOptions`, `ApiResponse`, `ApiStream`, `StreamFrame`, `StreamOptions`, `TokenSource` |
 
 ## How it's used
 
@@ -25,6 +25,7 @@ Without React: `createApiClient({ mfe: 'tenders' }).put('/tenders/:id', { params
 - **The token goes to the page's own origin only.** Correlation headers (`x-request-id`, `x-session-id`, `traceparent`) go to the page's origin and to exact allowlisted origins. A call carrying either never follows a redirect (it would take them to the redirect's origin): it fails as a synthetic 502.
 - **Retries** apply only to idempotent methods (or when asked): on timeouts, network errors, 429 and 502–504, honouring `Retry-After`, at most 5. Every `POST` carries an `Idempotency-Key`.
 - **Bodies:** typed arrays and DataViews are sent as bytes; a `ReadableStream` is refused (not replayable). A 2xx body that is not the JSON it claims is a synthetic 502 problem.
+- **Streaming a response:** `stream()` reads a `text/event-stream` body frame by frame (a 2xx of another type is the same synthetic 502). Its deadline covers the wait for headers only, then an idle timeout applies; after the first byte it never retries, and `close()` or an abort ends the iterator without throwing. An `error` frame is read with `parseProblemBody`.
 - **A 401** joins the tab's single token refresh and retries once. Identical concurrent `GET`s share one request.
 - **Errors** are always one of `ProblemError`, `TimeoutError`, `NetworkError`, `AbortedError` (from the [foundation](foundation.md)).
 

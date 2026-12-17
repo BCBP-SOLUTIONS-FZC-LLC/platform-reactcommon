@@ -178,3 +178,21 @@ export async function parseProblemResponse(res: Response, init?: { requestId?: s
   if (!details) return syntheticProblem(res.status, traceHeader, requestId, retryAfterSeconds);
   return new ProblemError(details, { ...(requestId === undefined ? {} : { requestId }), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }) });
 }
+
+/**
+ * The problem in a stream's `error` frame (or any JSON problem body held as text), parsed with the same rules and
+ * size bound as parseProblemResponse. The response status is the body's own `status` member when it is a 4xx or
+ * 5xx, else `init.status`, else 500.
+ */
+export function parseProblemBody(json: string, init?: { status?: number; requestId?: string }): Promise<ProblemError> {
+  let status = init?.status ?? 500;
+  try {
+    const body: unknown = JSON.parse(json);
+    const s = isRecord(body) ? body.status : undefined;
+    if (typeof s === 'number' && Number.isInteger(s) && s >= 400 && s <= 599) status = s;
+  } catch {
+    // not JSON: parseProblemResponse makes the synthetic problem
+  }
+  if (status < 400 || status > 599) status = 500;
+  return parseProblemResponse(new Response(json, { status, headers: { 'content-type': PROBLEM.contentType } }), init?.requestId === undefined ? undefined : { requestId: init.requestId });
+}

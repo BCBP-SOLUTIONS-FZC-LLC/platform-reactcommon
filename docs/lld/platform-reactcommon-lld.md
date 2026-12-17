@@ -280,7 +280,7 @@ The TypeScript constants (`src/internal/generated/*.ts`, one module per contract
 | Subpath | Public symbols |
 |---|---|
 | `/core` | `initializeCore` · `getIdentity` · `isInitialized` · `setConsentProvider` · `hasConsent` · `getSessionId` · `newRequestId` · `sanitizeString` · `sanitizeFields` · `isSensitiveKey` · `DOMAINS` · `ENVIRONMENTS` · types `CoreIdentity(Input)`, `Domain`, `Environment`, `ServiceName`, `ConsentCategory`, `ConsentProvider`, `MfeScope` · `InvalidIdentityError` · `IdentityMismatchError` · `NotInitializedError` |
-| `/problem` | `parseProblemResponse` · `isProblemError` · `ProblemError` · `TimeoutError` · `NetworkError` · `AbortedError` · `ApiError` · `PlatformProblemTypes` · `defineProblemType` · `typeForStatus` · `toFieldErrorMap` · `gatewayDenyCode` · `GATEWAY_DENY_CODES` · `DEFAULT_TYPE_BASE` · `PROBLEM_CONTENT_TYPE` · types `ProblemDetails`, `ProblemType`, `FieldError`, `GatewayDenyCode` |
+| `/problem` | `parseProblemResponse` · `parseProblemBody` · `isProblemError` · `ProblemError` · `TimeoutError` · `NetworkError` · `AbortedError` · `ApiError` · `PlatformProblemTypes` · `defineProblemType` · `typeForStatus` · `toFieldErrorMap` · `gatewayDenyCode` · `GATEWAY_DENY_CODES` · `DEFAULT_TYPE_BASE` · `PROBLEM_CONTENT_TYPE` · types `ProblemDetails`, `ProblemType`, `FieldError`, `GatewayDenyCode` |
 | `/authz` | `roleMapAuthorizer` · `setAuthorizer` · `setAuthzSubject` · `hasPermission` · `denyAll` · types `Authorizer`, `AuthzSubject` |
 | `/config` | `loadRuntimeConfig` · `setRuntimeConfig` · `getConfig` · `tryGetConfig` · `RuntimeConfigSchema` · `RuntimeConfigError` · type `RuntimeConfig` |
 | `/security` | `installTrustedTypesPolicy` · `sanitizeHtml` · `isAllowedOrigin` |
@@ -288,14 +288,14 @@ The TypeScript constants (`src/internal/generated/*.ts`, one module per contract
 | `/tracing` | `initializeTracing` · `shutdownTracing` · `getTracer` · `withSpan` · `currentTraceId` · `injectTraceHeaders` · types `Tracer`, `Span`, `TracingOptions` |
 | `/logging` | `initializeLogging` · `getLogger({ mfe })` · `setRouteTemplate` · `serializeError` · types `Logger`, `LogLevel` |
 | `/metrics` | `initializeMetrics` · `getDomainMeter` · `getServiceMeter` · `startWebVitals` (no-op until Tier 1) · `InvalidMetricError` · types `Counter`, `Histogram` |
-| `/http` | `createApiClient({ baseUrl, mfe, auth: false })` · `openEventStream` · `setTokenSource` · `isOnline` · `subscribeOnline` · `FORBIDDEN_REQUEST_HEADERS` · types `ApiClient`, `ApiResponse`, `EventStream`, `EventStreamMessage`, `EventStreamOptions`, `EventStreamState`, `RequestOptions`, `RouteTemplate`, `StreamTicket`, `TokenSource` |
+| `/http` | `createApiClient({ baseUrl, mfe, auth: false })` · `ApiClient.stream` · `openEventStream` · `setTokenSource` · `isOnline` · `subscribeOnline` · `FORBIDDEN_REQUEST_HEADERS` · types `ApiClient`, `ApiResponse`, `ApiStream`, `EventStream`, `EventStreamMessage`, `EventStreamOptions`, `EventStreamState`, `RequestOptions`, `RouteTemplate`, `StreamFrame`, `StreamOptions`, `StreamTicket`, `TokenSource` |
 | `/flags` | `getFlag` · `setFlagProvider` · `runtimeConfigFlagProvider` · `sessionContextFlagProvider` · `isRemoteKilled` · types `FlagProvider`, `FlagValue` |
 | `/i18n` | `initializeI18n` · `registerNamespace` · `setLocale` · `t` · `problemMessage` · `formatDate` · `formatNumber` · `formatMoney` |
 | `/auth` | `createOidcProvider` · `initializeAuth` · `getSession` · `chooseWorkspace` · `cachedWorkspace` · `rememberWorkspace` · `slugFromPath` · `isWrongWorkspace` · `signInAgain` · types `IdentityProvider`, `SessionState`, `SessionUser`, `Workspace`, `SessionContext`, `WorkspaceResolver`, `SessionContextSource` |
 | `/mfe` | `loadManifest` · `loadRemote` · `isChunkLoadError` · `reloadOnceForChunkError` · `startVersionPolling` · `subscribeAppUpdate` · `RemoteDisabledError` · `RemoteLoadError` · types `RemoteManifest`, `RemoteManifestEntry` |
 | `/nav` | `navigate(appId, path)` · `registerNavigator` · `isSafeRedirect` |
 | `/react` | `PlatformProvider` · `useSession` · `useCurrentUser` · `useWorkspace` · `useIsOperator` · `useSessionContext` · `useBeforeAuthRedirect` · `useReadOnly` · `useStepUp` · `useLocale` · `useSwitchWorkspace` · `useRefreshSessionContext` · `useFeatureFlag` · `useHasPermission` · `Can` · `Writable` · `useApi` · `useApiClient` · `useRouteTemplate` · `useOnlineStatus` · `useAppUpdate` · `useSignOut` · `useT` · `MFEErrorBoundary` · `RemoteBoundary` · `installGlobalErrorHandlers` · types `ShellContextValue`, `ErrorInfoView` |
-| `/testing` | `createTestPlatform` (`signOuts`, `contextRefreshes`, `reset`) · `mockApi` · `mockProblem` · `renderMetricInventory` · types `LogRecord`, `SpanRecord` |
+| `/testing` | `createTestPlatform` (`signOuts`, `contextRefreshes`, `reset`) · `mockApi` · `mockProblem` · `mockSse` · `renderMetricInventory` · types `LogRecord`, `SpanRecord` |
 
 ### 5.4 Key behaviour specifications
 

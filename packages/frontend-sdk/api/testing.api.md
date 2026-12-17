@@ -37,6 +37,22 @@ export function mockApi(routes: Record<`${Method} /${string}`, Handler>): void;
 export function mockProblem(t: ProblemType, extra?: Partial<ProblemDetails>): Response;
 
 // @public
+export function mockSse(frames: readonly MockSseFrame[], init?: {
+    status?: number;
+    headers?: HeadersInit;
+    dropAfter?: number;
+}): Response;
+
+// @public
+export interface MockSseFrame {
+    comment?: string;
+    data?: string;
+    delayMs?: number;
+    // (undocumented)
+    event?: string;
+}
+
+// @public
 export function renderMetricInventory(): string;
 
 // @public

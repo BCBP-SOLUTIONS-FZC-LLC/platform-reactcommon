@@ -285,6 +285,32 @@ export async function startServer(port = Number(process.env.BROWSER_TEST_PORT ??
         if (!res.destroyed) res.end('done"}');
         return;
       }
+      case '/sse': {
+        // A POST event stream like R&G's: a leading comment (WebKit sniffs the first bytes), frames over time,
+        // and by `mode` a drop (the socket destroyed after one frame) or silence after one frame.
+        const mode = url.searchParams.get('mode') ?? 'ok';
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
+        res.write(`: ${' '.repeat(4096)}\n\n`);
+        res.flushHeaders();
+        res.write('event: draft\ndata: {"delta":"The access route "}\n\n');
+        if (mode === 'drop') {
+          await sleep(100);
+          res.destroy();
+          return;
+        }
+        if (mode === 'silent') return new Promise<void>((resolve) => res.on('close', resolve));
+        await sleep(300);
+        res.write(': heartbeat\n\n');
+        await sleep(300);
+        res.write('event: draft\ndata: {"delta":"in clause 3.4.2 "}\n\n');
+        await sleep(300);
+        // a frame split across two writes, with multi-byte text split in the middle
+        const verdict = Buffer.from('event: verdict\ndata: {"tier":"PARTIAL","note":"é✓"}\n\n');
+        res.write(verdict.subarray(0, verdict.length - 12));
+        await sleep(50);
+        res.end(verdict.subarray(verdict.length - 12));
+        return;
+      }
       case '/problem':
         return send(
           res,

@@ -64,7 +64,7 @@ The 17 subpaths fall into seven functional areas, each with its own page in [`do
 |---|---|
 | `/core` | `initializeCore`, `getIdentity`, `setConsentProvider`, `hasConsent`, `getSessionId`, `newRequestId`, `sanitizeString`, `sanitizeFields`, `isSensitiveKey`, `DOMAINS`, `ENVIRONMENTS` |
 | `/config` | `loadRuntimeConfig`, `setRuntimeConfig`, `getConfig`, `tryGetConfig`, `RuntimeConfigSchema`, `RuntimeConfigError` |
-| `/problem` | `ProblemError`, `isProblemError`, `parseProblemResponse`, `PlatformProblemTypes`, `defineProblemType`, `typeForStatus`, `toFieldErrorMap`, `gatewayDenyCode`, `TimeoutError`, `NetworkError`, `AbortedError` |
+| `/problem` | `ProblemError`, `isProblemError`, `parseProblemResponse`, `parseProblemBody`, `PlatformProblemTypes`, `defineProblemType`, `typeForStatus`, `toFieldErrorMap`, `gatewayDenyCode`, `TimeoutError`, `NetworkError`, `AbortedError` |
 
 ### Observability — `/tracing`, `/logging`, `/metrics`
 
@@ -78,7 +78,7 @@ The 17 subpaths fall into seven functional areas, each with its own page in [`do
 
 | Subpath | Main exports |
 |---|---|
-| `/http` | `createApiClient({ baseUrl, mfe, auth: false })` → `get` / `post` / `put` / `patch` / `delete`, `openEventStream` (ticketed SSE), `setTokenSource`, `isOnline`, `subscribeOnline`, `FORBIDDEN_REQUEST_HEADERS` |
+| `/http` | `createApiClient({ baseUrl, mfe, auth: false })` → `get` / `post` / `put` / `patch` / `delete`, `stream` (a POST or GET whose `text/event-stream` body is read frame by frame), `openEventStream` (ticketed SSE), `setTokenSource`, `isOnline`, `subscribeOnline`, `FORBIDDEN_REQUEST_HEADERS` |
 
 ### Identity & access — `/auth`, `/authz`, `/storage`
 
@@ -109,7 +109,7 @@ The 17 subpaths fall into seven functional areas, each with its own page in [`do
 | Subpath / package | Main exports |
 |---|---|
 | `/react` | `PlatformProvider`, `useSession`, `useCurrentUser`, `useWorkspace`, `useIsOperator`, `useSessionContext`, `useApi`, `useApiClient`, `useT`, `useLocale`, `useFeatureFlag`, `useHasPermission`, `Can`, `useStepUp`, `useReadOnly`, `useRouteTemplate`, `useBeforeAuthRedirect`, `useOnlineStatus`, `useAppUpdate`, `useSwitchWorkspace`, `useSignOut`, `useRefreshSessionContext`, `Writable`, `MFEErrorBoundary`, `RemoteBoundary`, `installGlobalErrorHandlers` |
-| `/testing` (dev only) | `createTestPlatform`, `mockApi`, `mockProblem`, `renderMetricInventory` |
+| `/testing` (dev only) | `createTestPlatform`, `mockApi`, `mockProblem`, `mockSse`, `renderMetricInventory` |
 | `@bcbp-solutions-fzc-llc/eslint-plugin` | `configs.recommended`; rules `no-sdk-root-import`, `no-sdk-deep-import`, `no-identity-headers`, `no-raw-storage`, `no-unsafe-html`, `no-runtime-css-in-js`, `api-route-template` |
 
 ---
@@ -667,7 +667,7 @@ test/
 
 ### Coverage
 
-`Validate / Test` fails below **98%** statement coverage of `packages/*/src` (`.github/scripts/coverage-gate.sh`), as platform-gincommon. It's 98.6% today (1662 tests in 60 files). Don't lower the threshold.
+`Validate / Test` fails below **98%** statement coverage of `packages/*/src` (`.github/scripts/coverage-gate.sh`), as platform-gincommon. It's 98.6% today (1747 tests in 64 files). Don't lower the threshold.
 
 ---
 

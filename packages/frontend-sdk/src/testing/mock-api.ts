@@ -71,3 +71,43 @@ export function mockApi(routes: Record<`${Method} /${string}`, Handler>): void {
     return typeof hit.handler === 'function' ? hit.handler(req) : hit.handler.clone();
   };
 }
+
+/** One frame of mockSse: an optional comment line, then `event:` and `data:` lines, then the blank line that dispatches. */
+export interface MockSseFrame {
+  event?: string;
+  /** Written as one `data:` line per line of text. */
+  data?: string;
+  /** Written as a `: comment` line (a heartbeat is `{ comment: 'heartbeat' }`); never delivered to the reader. */
+  comment?: string;
+  /** Wait this long before the frame (a timer, so fake timers apply). */
+  delayMs?: number;
+}
+
+/**
+ * A `text/event-stream` Response that writes `frames` one by one, for ApiClient.stream(). `dropAfter: n` errors the
+ * body after n frames (a dropped connection). A Response body can be read once and mockApi clones a route's Response
+ * per call: for a route called more than once give `() => mockSse(...)`.
+ * `mockApi({ 'POST /v1/sections/drafts': mockSse([{ event: 'draft', data: '{"delta":"Hi"}' }, { event: 'verdict', data: '{}' }]) })`
+ */
+export function mockSse(frames: readonly MockSseFrame[], init?: { status?: number; headers?: HeadersInit; dropAfter?: number }): Response {
+  const encoder = new TextEncoder();
+  let next = 0;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (init?.dropAfter !== undefined && next >= init.dropAfter) return controller.error(new TypeError('network error'));
+        const f = frames[next++];
+        if (!f) return controller.close();
+        if (f.delayMs) await new Promise<void>((resolve) => setTimeout(resolve, f.delayMs));
+        let text = f.comment === undefined ? '' : `: ${f.comment}\n`;
+        if (f.event !== undefined) text += `event: ${f.event}\n`;
+        if (f.data !== undefined) for (const line of f.data.split('\n')) text += `data: ${line}\n`;
+        controller.enqueue(encoder.encode(`${text}\n`));
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const headers = new Headers({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+  for (const [k, v] of new Headers(init?.headers)) headers.set(k, v);
+  return new Response(body, { status: init?.status ?? 200, headers });
+}

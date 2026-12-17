@@ -524,6 +524,8 @@ export const GATEWAY_DENY_CODES: readonly ['DENY_MALFORMED_IDENTITY', 'DENY_UNRE
 export type GatewayDenyCode = (typeof GATEWAY_DENY_CODES)[number];
 export function gatewayDenyCode(p: ProblemError): GatewayDenyCode | undefined; // p.errorCode when it is one of GATEWAY_DENY_CODES
 export function parseProblemResponse(res: Response, init?: { requestId?: string }): Promise<ProblemError>;
+// The same parse for a problem held as text (a stream's `error` frame); the body's 4xx/5xx `status` wins, else init.status, else 500
+export function parseProblemBody(json: string, init?: { status?: number; requestId?: string }): Promise<ProblemError>;
 export function isProblemError(e: unknown): e is ProblemError;
 export function toFieldErrorMap(p: ProblemError): Record<string, string[]>; // 'items[0].sku' kept as path
 ```
@@ -571,6 +573,18 @@ export interface ApiClient {
   put<T, B = unknown>(template: RouteTemplate, o?: RequestOptions<B>): Promise<ApiResponse<T>>;
   patch<T, B = unknown>(template: RouteTemplate, o?: RequestOptions<B>): Promise<ApiResponse<T>>;
   delete<T>(template: RouteTemplate, o?: RequestOptions): Promise<ApiResponse<T>>;
+  // A call whose text/event-stream body is read frame by frame (R&G's POST /v1/sections/drafts); see "Streaming a response" below
+  stream<B = unknown>(method: 'POST' | 'GET' | 'PUT' | 'PATCH', template: RouteTemplate, o?: StreamOptions<B>): Promise<ApiStream>;
+}
+export interface StreamOptions<B = unknown> extends Omit<RequestOptions<B>, 'timeoutMs' | 'retry' | 'dedupe'> {
+  firstByteTimeoutMs?: number;                 // until the headers; default api.timeoutMs (35 s)
+  idleTimeoutMs?: number;                      // silence after the first byte; default 45 s; every chunk resets it
+  retry?: false | { attempts?: number; unsafe?: boolean };   // before the first byte only
+}
+export interface StreamFrame { readonly event: string /* 'message' when absent */; readonly data: string; readonly id: string | undefined }
+export interface ApiStream extends AsyncIterable<StreamFrame> {
+  readonly status: number; readonly headers: Headers; readonly requestId: string; readonly traceId?: string;
+  close(): void;
 }
 export type RouteTemplate = `/${string}`;   // e.g. '/tenders/:id' — the metric `route` label
 export function createApiClient(o?: { baseUrl?: string; mfe?: string; auth?: false /* anonymous client: never sends the token */ }): ApiClient;
@@ -597,6 +611,18 @@ Retry: only for GET/HEAD/PUT/DELETE/OPTIONS (or POST with `unsafe:true`) on `Net
 `TimeoutError`, 429, 502, 503, 504. Backoff is `min(cap, base·2^n)` with full jitter, and
 `Retry-After` (seconds or HTTP-date, capped) wins. GET dedup: key = `method+url+auth-identity`,
 shared promise, and an abort only cancels the shared fetch when every subscriber has aborted.
+Streaming a response (`ApiClient.stream`, from alpha.12; the ask: `platform-reactcommon-post-event-stream.md`, LLM-FE-Q3): the pipeline
+above up to the response, with `accept: text/event-stream, application/problem+json` and a deadline (`firstByteTimeoutMs`) that covers
+the wait for headers only. A non-2xx is a `ProblemError`; a 2xx that is not `text/event-stream` is the synthetic 502. After the first
+byte there is **no retry and no total deadline**: the caller owns replay (pass the same `idempotencyKey` and R&G answers from the stored
+artefact). The body is parsed per the WHATWG SSE rules (comments are never delivered; `retry:` is ignored; text is decoded across
+chunk boundaries); `idleTimeoutMs` ends it with `TimeoutError`, a drop with `NetworkError`, a frame over 1 MiB or a stream over
+16 MiB with the synthetic 502. `close()` or an abort of `signal` ends the iterator **without throwing** (check `signal.aborted`).
+An `error` frame is data: `parseProblemBody(frame.data)` (`/problem`) gives the `ProblemError`. `dedupe` does not apply, and the
+request body, frame data and token are never logged or put on a span. The status is recorded at the first byte as for any call;
+the end adds the internal `httpStream` instrument (`outcome`: `complete`, `aborted`, `idle_timeout`, `network`, `limit`), which `/metrics`
+has not wired yet (names await Tier 1 ratification). `/testing` has `mockSse(frames, { dropAfter })` for a mocked route.
+
 Metrics: `platform_web_http_client_duration_seconds{method,route,status_class,error_class,mfe}` and, for calls with no
 HTTP status, `platform_web_http_client_failures_total{route,reason,mfe}` (via the instrument port; §C1 `/metrics`).
 
@@ -1167,6 +1193,8 @@ export function createTestPlatform(o?: Partial<{ identity: CoreIdentityInput; co
   { Wrapper: ComponentType<{ children: ReactNode }>; logs: LogRecord[]; spans: SpanRecord[];
     signOuts: { global?: boolean }[]; readonly contextRefreshes: number; reset(): void };
 export function mockProblem(t: ProblemType, extra?: Partial<ProblemDetails>): Response;
+// A text/event-stream Response for ApiClient.stream(); dropAfter errors the body after n frames
+export function mockSse(frames: readonly MockSseFrame[], init?: { status?: number; headers?: HeadersInit; dropAfter?: number }): Response;
 export function mockApi(routes: Record<`${'GET'|'POST'|'PUT'|'PATCH'|'DELETE'} /${string}`, Response | ((req: Request) => Response)>): void;
 /** Prometheus text exposition of every instrument registered so far (one sample per label set seen), with the injected
  *  domain/service/environment, for `metricslint check` in a remote's CI. Names are the registry names (§C5 drift item 4). */

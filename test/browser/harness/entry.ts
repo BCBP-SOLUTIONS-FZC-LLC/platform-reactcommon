@@ -219,6 +219,45 @@ async function httpScenario(scenario: HttpScenario): Promise<HttpOutcome> {
   }
 }
 
+export interface StreamOutcome {
+  frames: { event: string; data: string; at: number }[];
+  /** The error's name when the iterator or the call threw. */
+  error?: string;
+  ended: boolean;
+  /** Headers arrived (stream() resolved) after this many ms. */
+  openedAt?: number;
+  ms: number;
+}
+
+/** ApiClient.stream() against the server's POST /api/sse (design doc §C1 /http). */
+async function stream(mode: 'ok' | 'drop' | 'silent' | 'close' | 'abort'): Promise<StreamOutcome> {
+  const t0 = performance.now();
+  const at = () => Math.round(performance.now() - t0);
+  const out: StreamOutcome = { frames: [], ended: false, ms: 0 };
+  const ac = new AbortController();
+  try {
+    const s = await client().stream('POST', '/sse', {
+      query: { mode: mode === 'close' || mode === 'abort' ? 'ok' : mode },
+      body: { question: 'q' },
+      signal: ac.signal,
+      idleTimeoutMs: 500,
+      firstByteTimeoutMs: 2_000,
+      retry: { unsafe: true },
+    });
+    out.openedAt = at();
+    for await (const f of s) {
+      out.frames.push({ event: f.event, data: f.data, at: at() });
+      if (mode === 'close') s.close();
+      if (mode === 'abort') ac.abort();
+    }
+    out.ended = true;
+  } catch (e) {
+    out.error = e instanceof Error ? e.name : String(e);
+  }
+  out.ms = at();
+  return out;
+}
+
 /**
  * Makes `calls` successful POSTs with one long-lived caller signal (deadline `timeoutMs`) and counts the
  * 'abort' listeners left on that signal right after they settle and again after their deadlines.
@@ -322,6 +361,7 @@ export const harness = {
   inTask,
   requestsStartedInPagehide,
   http,
+  stream,
   signalListeners,
   sanitize: (dirty: string) => inTask(() => sanitize(dirty)),
   assignRawHtml: () => inTask(assignRawHtml),
