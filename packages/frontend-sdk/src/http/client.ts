@@ -571,11 +571,25 @@ function openStream(call: Call, res: Response, started: number): ApiStream {
   };
   call.o.signal?.addEventListener('abort', onCallerAbort, { once: true });
   if (call.o.signal?.aborted) onCallerAbort();
+  // A stream nobody iterates or closes would hold its connection and span for ever: until iteration starts (it
+  // then re-arms the timer around each read), the idle limit applies from the moment the headers arrived.
+  if (!outcome) {
+    timer = setTimeout(() => {
+      idle = true;
+      abortAll();
+      finish('idle_timeout', new TimeoutError(cfg.idleMs, call.requestId));
+    }, cfg.idleMs);
+  }
 
   async function* frames(): AsyncGenerator<StreamFrame, void, undefined> {
     const decoder = new TextDecoder();
     const parser = new SseParser();
     let total = 0;
+    clearTimeout(timer);
+    if (!reader) {
+      finish('complete'); // a 2xx with no body: an empty stream
+      return;
+    }
     const tooLarge = () => parseProblemResponse(new Response(null, { status: 502, headers: res.headers }), { requestId: call.requestId });
     try {
       while (reader) {
@@ -600,7 +614,7 @@ function openStream(call: Call, res: Response, started: number): ApiStream {
         total += chunk.value.byteLength;
         const out: StreamFrame[] = [];
         parser.feed(decoder.decode(chunk.value, { stream: true }), out);
-        if (total > MAX_STREAM_BYTES || parser.pending > MAX_FRAME_CHARS) {
+        if (total > MAX_STREAM_BYTES || parser.pending > MAX_FRAME_CHARS || out.some((f) => f.data.length > MAX_FRAME_CHARS)) {
           abortAll();
           const e = await tooLarge();
           finish('limit', e);

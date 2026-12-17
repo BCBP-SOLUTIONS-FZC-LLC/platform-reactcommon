@@ -279,6 +279,33 @@ describe('stream(): after the first byte', () => {
     await expect(next).rejects.toMatchObject({ status: 502 });
   });
 
+  it('also bounds a frame that arrives whole in one chunk', async () => {
+    const m = manual();
+    handler = () => m.response();
+    const s = await createApiClient().stream('POST', '/v1/answers');
+    const next = s[Symbol.asyncIterator]().next();
+    m.push(`data: ${'x'.repeat((1 << 20) + 1)}\n\n`);
+    await expect(next).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('ends a stream nobody iterates or closes after the idle timeout, and the iterator then reports it', async () => {
+    const httpStream = vi.fn();
+    getRuntime().instruments = { ...getRuntime().instruments, httpStream };
+    const m = manual();
+    handler = (init) => (init.signal!.addEventListener('abort', () => m.fail(init.signal!.reason)), m.response());
+    const s = await createApiClient().stream('POST', '/v1/answers', { idleTimeoutMs: 30 });
+    await vi.waitFor(() => expect(httpStream).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ outcome: 'idle_timeout' })));
+    await expect(collect(s)).rejects.toBeInstanceOf(TimeoutError);
+  });
+
+  it('a 2xx with no body is an empty, complete stream', async () => {
+    const httpStream = vi.fn();
+    getRuntime().instruments = { ...getRuntime().instruments, httpStream };
+    handler = () => new Response(null, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    expect(await collect(await createApiClient().stream('POST', '/v1/answers'))).toEqual([]);
+    expect(httpStream).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ outcome: 'complete' }));
+  });
+
   it('records the status at the first byte and the outcome at the end; no body, token or data in the span or the metrics', async () => {
     const httpClient = vi.fn();
     const httpStream = vi.fn();
