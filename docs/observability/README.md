@@ -166,9 +166,9 @@ The SDK never edits the registry:
 
 The `portal` domain followed this path: gincommon #51 (v2.3.0), then fastapicommon #50.
 
-### Items awaiting ratification
+### Ratified items
 
-Submitted in [tier1-ratification.md](tier1-ratification.md), which also lists two amendments: widening `route`'s description, and the `source` question.
+Ratified in platform-gincommon v2.12.0 (2026-12-18); submitted in [tier1-ratification.md](tier1-ratification.md), which also lists two amendments: widening `route`'s description, and the `source` question.
 
 | Item | Design doc |
 |---|---|

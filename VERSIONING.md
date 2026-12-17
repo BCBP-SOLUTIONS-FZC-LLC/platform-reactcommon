@@ -106,7 +106,6 @@ None. During the alpha, breaking changes are expected and recorded in the CHANGE
 
 **`1.0.0` is not cut yet, by design.** It waits for the first end-to-end environment. Before it:
 - staging validation on real AWS and Keycloak (the integrated stack emulates AWS);
-- the Tier 1 `platform_web_*` metric names ratified by governance (until then the SDK records none);
 - the gateway issues 3, 9 and 14 and the cold-start P-35 503 (integrated report Issue 12) settled with Platform and IAM;
 - `pnpm changeset pre exit`.
 

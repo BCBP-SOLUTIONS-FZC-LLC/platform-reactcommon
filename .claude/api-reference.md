@@ -34,7 +34,7 @@ Import a subpath (`@bcbp-solutions-fzc-llc/frontend-sdk/http`), never the root (
 - **`installGlobalErrorHandlers()`**: rate-limited to 10 lines per signature and 60 per page a minute (the next line carries `suppressed`).
 - **`useBeforeAuthRedirect`**: runs before the SDK's sign-in redirects and before it reloads the page (chunk-load error, `useAppUpdate().reload`).
 - **`loadRuntimeConfig`**: times out after 10 s (`timeoutMs`, 1 to 2 147 483 647).
-- **`initializeMetrics`**: sends the interval by `sendBeacon` when the page is hidden or closing; Tier 1 `platform_web_*` names are recorded through the instrument port and stay no-ops until ratified (`startWebVitals` records nothing yet). `getServiceMeter` (Tier 3): at most 8 labels besides `domain`, `service`, `environment`.
+- **`initializeMetrics`**: sends the interval by `sendBeacon` when the page is hidden or closing; Tier 1 `platform_web_*` names are recorded through the instrument port, bound by `initializeMetrics` (ratified in gincommon v2.12.0; none before it runs, after `shutdownMetrics` or without consent); `startWebVitals` reports the Core Web Vitals. `getServiceMeter` (Tier 3): at most 8 labels besides `domain`, `service`, `environment`.
 - **`sanitizeHtml`**: DOMPurify after a linear pre-pass that drops handler/style attributes and `<style>` (no CSP reports); returns `TrustedHTML` where Trusted Types exist.
 - **`loadManifest`**: drops an entry without `integrity` outside local, dev and test.
 - **`useRefreshSessionContext()`** (`/react`): shared page-wide (calls in the same tick → one call; a call while one runs → one more after it); never rejects; `false` under a shell without `refreshContext`; refresh once, never loop on the denied request.

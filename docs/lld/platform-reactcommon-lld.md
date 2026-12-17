@@ -31,6 +31,7 @@
 | 1.13 | 2026-12-18 | `1.0.0-alpha.11` released (2026-12-04, PRs #74–#79): version line, §14.1, §14.2 |
 | 1.14 | 2026-12-18 | `[Unreleased]`: `ApiClient.stream`, `parseProblemBody`, `mockSse` (§5.3, §5.4.1, §8.1, §9.2) |
 | 1.15 | 2026-12-18 | Design step 15: the Tier 1 `platform_web_*` metrics are bound (instrument port installed by `initializeMetrics`, `startWebVitals` with `web-vitals`); the proposal is retired (§7.3, §11.2, §15) |
+| 1.16 | 2026-12-18 | Tier 1 emission proven end to end (`test/browser/platform-metrics.spec.ts`, `test/collector`); status text aligned across README, ARCHITECTURE, `.claude/`, areas and design doc (§15) |
 
 ### Table of Contents
 
@@ -530,7 +531,7 @@ The allowlists bound what one request adds, not the product of allowed values: s
 Sequence and state diagrams for these flows are in [ARCHITECTURE.md](../../ARCHITECTURE.md); this chapter records the rules they follow.
 
 ### 8.1 API call
-See §5.4.1. One logical call is one span (`HTTP <METHOD>`, attributes `http.request.method`, `url.template`, `mfe`, `http.response.status_code`) and one instrument observation. Status class and error class follow gincommon's server labels. A `ProblemError` with errorCode `DENY_TENANT_READ_ONLY` sets `runtime.readOnlyDenied` and emits `read-only`. A `stream()` call is one span too, ended when the body ends: `httpClient` records the status at the first byte, and the internal `httpStream` instrument (optional, not yet bound by `/metrics`) the end, with `outcome` `complete`, `aborted`, `idle_timeout`, `network` or `limit`.
+See §5.4.1. One logical call is one span (`HTTP <METHOD>`, attributes `http.request.method`, `url.template`, `mfe`, `http.response.status_code`) and one instrument observation. Status class and error class follow gincommon's server labels. A `ProblemError` with errorCode `DENY_TENANT_READ_ONLY` sets `runtime.readOnlyDenied` and emits `read-only`. A `stream()` call is one span too, ended when the body ends: `httpClient` records the status at the first byte, and the internal `httpStream` instrument (optional; bound by `/metrics` to `platform_web_http_stream_duration_seconds` and `…_failures_total`) the end, with `outcome` `complete`, `aborted`, `idle_timeout`, `network` or `limit`.
 
 ### 8.2 Workspace choice (before login)
 The rules, in order:

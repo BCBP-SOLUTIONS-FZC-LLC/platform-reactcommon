@@ -193,7 +193,7 @@ L2  tracing · logging · metrics     L5  react · testing
 | `PlatformRuntime` (`globalThis[Symbol.for('@bcbp-solutions-fzc-llc/frontend-sdk')]`) | One registry per page (identity, consent, config, session, token source, flags, permissions, manifest, i18n, change listeners) shared by every SDK copy; a second copy logs one error and binds to it when its version is compatible (the same major, or for a pre-release the same version) |
 | OIDC provider (`/auth`) | Holds tokens in a closure; per-tab refresh lineage; `BroadcastChannel('platform-auth')` for `logout` / `workspace-switched` (never a token) |
 | Export pipelines (`/tracing`, `/logging`, `/metrics`) | OTLP/HTTP to `/otel`; drop-oldest bounded queues; consent gates; beacon on page hide |
-| Instrument port (`src/internal/instruments.ts`) | Where `/http`, `/mfe` and `/react` record platform metrics without importing names; a no-op until `initializeMetrics` binds the ratified Tier 1 names |
+| Instrument port (`src/internal/instruments.ts`) | Where `/http`, `/mfe` and `/react` record platform metrics without importing names; bound to the ratified Tier 1 names by `initializeMetrics` (a no-op before it runs) |
 
 ### Browser storage and messaging
 
@@ -672,7 +672,7 @@ test/
 
 ### Coverage
 
-`Validate / Test` fails below **98%** statement coverage of `packages/*/src` (`.github/scripts/coverage-gate.sh`), as platform-gincommon. It's 98.6% today (1756 tests in 64 files). Don't lower the threshold.
+`Validate / Test` fails below **98%** statement coverage of `packages/*/src` (`.github/scripts/coverage-gate.sh`), as platform-gincommon. It's 98.6% today (1755 tests in 64 files). Don't lower the threshold.
 
 ---
 

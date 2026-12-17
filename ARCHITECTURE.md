@@ -320,7 +320,7 @@ sequenceDiagram
         X->>O: record(status) · recordError if 5xx<br/>DENY_TENANT_READ_ONLY → runtime.readOnlyDenied
         X-->>C: throw ProblemError
     end
-    Note over O: one platform_web_http_client_* observation per logical call<br/>(through the instrument port, a no-op until Tier 1 is bound)
+    Note over O: one platform_web_http_client_* observation per logical call<br/>(through the instrument port, bound to the Tier 1 names by initializeMetrics)
 ```
 
 **Streaming a response** (`ApiClient.stream`, `src/http/client.ts`, `src/http/sse.ts`). The same pipeline runs up to the response headers; the deadline (`firstByteTimeoutMs`) is a timer cleared at the first byte of a 2xx, not `AbortSignal.timeout`, which would cut the body too. A non-2xx is a `ProblemError` as for any call, and a 2xx that is not `text/event-stream` is the synthetic 502. Once the stream is open the `ApiStream` owns the reader, the span and the signal release: no retry and no total deadline, an idle timer (`idleTimeoutMs`, reset by every chunk), 1 MiB per frame and 16 MiB per stream, and `close()`, an abort or the end of the loop frees it. A drop throws `NetworkError`, silence `TimeoutError`; `close()` and an abort end the iterator without throwing. `/problem`'s `parseProblemBody` reads an `error` frame; `/testing`'s `mockSse` mocks the stream.
@@ -1074,7 +1074,7 @@ During the alpha, versions are `1.0.0-alpha.N`. The shell shares the SDK under `
 
 | Layer | How |
 |---|---|
-| Unit | Vitest per subpath (`test/unit/<subpath>`). Node by default; `happy-dom` for React; `jsdom` for DOMPurify. Coverage gate ≥ 98 % statements of `packages/*/src` (`pnpm test`: 1756 tests in 64 files, 98.6 %) |
+| Unit | Vitest per subpath (`test/unit/<subpath>`). Node by default; `happy-dom` for React; `jsdom` for DOMPurify. Coverage gate ≥ 98 % statements of `packages/*/src` (`pnpm test`: 1755 tests in 64 files, 98.6 %) |
 | Integration / E2E | `test/integration`: subpaths wired together; `test/e2e`: the reference shell and remote booted end to end (both in-process, jsdom) |
 | Browser | `test/browser`: Playwright in Chromium, Firefox and WebKit under the production CSP: the keepalive budget on hide and tab close, page-lifecycle event order, SRI on lazy JS and CSS chunks (webpack and Rspack builds of the example remote and of `styled-remote/`), `AbortSignal.any` native and absent, Trusted Types (CI job `browser`); engine limits in `engine-notes.ts` |
 | Collector | `test/collector`: the reference two-tier Collector (`examples/collector`) in the Collector image, two gateways and two aggregators: per-stream routing, totals across device clocks, allowlists (`pnpm test-collector`, CI job `collector`); `examples/collector/test` keeps the allowlists equal to the registry |
