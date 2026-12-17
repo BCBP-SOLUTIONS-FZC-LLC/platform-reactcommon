@@ -12,6 +12,12 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Added (2026-12-18 — Tier 1 metrics proven end to end)
+
+- **`test/browser/platform-metrics.spec.ts`** (Chromium, Firefox, WebKit): the SDK in a real browser records HTTP client calls, the three stream outcomes, web errors and the Core Web Vitals through the bound instrument port and sends them over OTLP/JSON when the page is hidden; the test checks names, labels (the registry's, plus the injected identity), units, bucket presets and delta temporality, and that nothing is sent without telemetry consent. The harness gains `startVitals()` and `webError()`.
+- **`test/collector`**: the nine `platform_web_*` names cross the real gateway allowlist and aggregator, and the aggregator now also exposes a Prometheus endpoint (`aggregator.override.yaml`) that the test scrapes: `_bucket`/`_sum`/`_count`, `_total` kept, no doubled unit suffix, `page_route` and `mfe` kept, no per-browser series. This closes the OTLP → Prometheus name translation check. Finding: the translator adds `otel_scope_name`, `otel_scope_schema_url` and `otel_scope_version` to every sample (LLD §15).
+- Tests only; no package change.
+
 ### Added (2026-12-18 — Tier 1 metrics binding, design step 15)
 
 - **`/metrics`: the instrument port is bound.** The nine `platform_web_*` metrics were ratified in platform-gincommon v2.12.0 (PRs #89, #90; platform-fastapicommon re-vendored them in #110). `initializeMetrics` installs `platformInstruments()` (`src/metrics/metrics.ts`) on the runtime: `httpClient` → `platform_web_http_client_duration_seconds` (+ `…_failures_total` when the call had no HTTP status), `httpStream` → `platform_web_http_stream_duration_seconds` (`complete` = `success`; `idle_timeout`/`network`/`limit` = `error`; `aborted` has no duration) and `platform_web_http_stream_failures_total`, `remoteLoad` → `platform_web_remote_load_seconds` / `…_failures_total`, `webError` → `platform_web_errors_total`. Points go through the same label, vocabulary and cardinality checks as Tier 2/3; `shutdownMetrics` puts the no-op port back. *Previously:* a no-op.

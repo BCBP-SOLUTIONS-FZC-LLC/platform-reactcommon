@@ -846,8 +846,7 @@ See ARCHITECTURE.md § Testing strategy. Key guarantees under test:
 
 | Item | State | Effect until closed |
 |---|---|---|
-| Emission of `platform_web_*` through a real Collector (`test/browser`) | Open (the metrics are bound and unit-tested with an in-memory exporter, design step 15) | Not proven end to end in a browser |
-| OTLP → Prometheus name translation check for `platform_web_*` | Deferred to step 15 | — |
+| `otel_scope_*` labels on Mimir series | Observed 2026-12-18 in the aggregator's Prometheus exposition (`test/collector`): the translator adds `otel_scope_name`, `otel_scope_schema_url` and `otel_scope_version` to every sample, as it does for backend OTLP metrics | Extra constant labels on every series (`otel_scope_name` = the SDK's package name); harmless to queries, which select by name and registry labels. Drop them in the aggregator if Mimir's label budget matters |
 | Gateway issues from the integrated run (3: Envoy's own errors are not problem+json; 9: JWKS cache on key rotation; 14: `x-request-id` rewritten) | Open with Platform; IAM offers the two-phase key-rotation runbook | The SDK reads the gateway's plain replies as synthetic problems |
 | Reference Collector deployment | `examples/collector` is a reference; the platform Collector is deployed by Platform observability | The browser's metrics need the two tiers (§7.6) to aggregate correctly |
 | `createTestPlatform` option for remote → domain (`remotes`) | Proposed, not in §C1 | A remote's own tests cannot register Tier 2/3 metrics under its `ownerDomain` |
