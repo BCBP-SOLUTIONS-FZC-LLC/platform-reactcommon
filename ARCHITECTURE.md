@@ -25,7 +25,7 @@ This document describes the internal structure, dependency rules, and runtime fl
 - **Keycloak realms and clients:** IAM's realm provisioner.
 - **IAM APIs:** PUB-1 tenant resolve and P-35 session context. The shell implements them as ports over the SDK's `ApiClient`.
 - **The OTel Collector, Loki, Tempo, Mimir and Grafana.**
-- **Ratifying the proposed `platform_web_*` metrics:** observability governance (design doc §D5).
+- **Ratifying registry entries** (the `platform_web_*` metrics were ratified in platform-gincommon v2.12.0): observability governance (design doc §D5).
 - **CloudFront, S3 and the deploy pipeline:** `examples/cloudfront` documents what they must do.
 - **Any UI component library.**
 
@@ -1245,7 +1245,7 @@ graph LR
 | [`docs/observability/README.md`](docs/observability/README.md) | The observability standard as the SDK implements it |
 | [`docs/observability/metric-registry.md`](docs/observability/metric-registry.md) | Generated: the registry the SDK validates against |
 | [`docs/observability/migration.md`](docs/observability/migration.md) | Moving an existing app onto the SDK |
-| [`docs/observability/runbooks.md`](docs/observability/runbooks.md) | Runbooks for frontend symptoms and the proposed web alerts |
+| [`docs/observability/runbooks.md`](docs/observability/runbooks.md) | Runbooks for frontend symptoms and the web alerts |
 | [`docs/problem-details/README.md`](docs/problem-details/README.md) | RFC 9457 in the browser |
 | [`docs/problem-details/registry.md`](docs/problem-details/registry.md) | Generated: platform problem types and gateway deny codes |
 | [`packages/frontend-sdk/api/`](packages/frontend-sdk/api/) | Public API per subpath (api-extractor) |

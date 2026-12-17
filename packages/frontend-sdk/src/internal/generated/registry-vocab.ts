@@ -9,7 +9,9 @@ export const REGISTRY_VOCAB = {
     "notifications",
     "documents",
     "bff",
-    "portal"
+    "portal",
+    "llm",
+    "commercial"
   ],
   "environments": [
     "local",

@@ -30,6 +30,7 @@
 | 1.12 | 2026-11-25 | `1.0.0-alpha.10` released (PRs #70, #71): version line, §14.1, §14.2 |
 | 1.13 | 2026-12-18 | `1.0.0-alpha.11` released (2026-12-04, PRs #74–#79): version line, §14.1, §14.2 |
 | 1.14 | 2026-12-18 | `[Unreleased]`: `ApiClient.stream`, `parseProblemBody`, `mockSse` (§5.3, §5.4.1, §8.1, §9.2) |
+| 1.15 | 2026-12-18 | Design step 15: the Tier 1 `platform_web_*` metrics are bound (instrument port installed by `initializeMetrics`, `startWebVitals` with `web-vitals`); the proposal is retired (§7.3, §11.2, §15) |
 
 ### Table of Contents
 
@@ -134,9 +135,9 @@ platform-reactcommon/
   examples/shell, examples/remote-tenders, examples/cloudfront
   examples/collector/         reference two-tier OTel Collector configuration (gateway.yaml, aggregator.yaml)
   docker/, docker-compose.yml the integrated stack (Keycloak, Envoy, IAM services, floci, Collectors)
-  monitoring/                 the Tier 1 proposal, Grafana dashboard, Prometheus rules (proposed)
+  monitoring/                 Grafana dashboard, Prometheus rules (Tier 1 platform_web_*)
   scripts/                    sync-contracts, sync-exports, sync-docs, api-report, metrics-parity,
-                              metrics-proposal, check-examples, check-publish (pure logic in scripts/lib, unit-tested)
+                              metrics-tier1, check-examples, check-publish (pure logic in scripts/lib, unit-tested)
   docs/                       design/, architecture/, lld/, observability/, problem-details/, e2e/, areas/
   .github/                    ci.yml, release.yml, validate-*.yml, changelog-check.yml, stack-nightly.yml;
                               scripts/ (shell logic, incl. check-npm-environment.sh)
@@ -289,7 +290,7 @@ The TypeScript constants (`src/internal/generated/*.ts`, one module per contract
 | `/storage` | `storage(appId, { area })` · `clearAllAppStorage` · `workspaceNamespace` · `ForbiddenStorageKeyError` · type `AppStorage` |
 | `/tracing` | `initializeTracing` · `shutdownTracing` · `getTracer` · `withSpan` · `currentTraceId` · `injectTraceHeaders` · types `Tracer`, `Span`, `TracingOptions` |
 | `/logging` | `initializeLogging` · `getLogger({ mfe })` · `setRouteTemplate` · `serializeError` · types `Logger`, `LogLevel` |
-| `/metrics` | `initializeMetrics` · `getDomainMeter` · `getServiceMeter` · `startWebVitals` (no-op until Tier 1) · `InvalidMetricError` · types `Counter`, `Histogram` |
+| `/metrics` | `initializeMetrics` · `getDomainMeter` · `getServiceMeter` · `startWebVitals` · `InvalidMetricError` · types `Counter`, `Histogram` |
 | `/http` | `createApiClient({ baseUrl, mfe, auth: false })` · `ApiClient.stream` · `openEventStream` · `setTokenSource` · `isOnline` · `subscribeOnline` · `FORBIDDEN_REQUEST_HEADERS` · types `ApiClient`, `ApiResponse`, `ApiStream`, `EventStream`, `EventStreamMessage`, `EventStreamOptions`, `EventStreamState`, `RequestOptions`, `RouteTemplate`, `StreamFrame`, `StreamOptions`, `StreamTicket`, `TokenSource` |
 | `/flags` | `getFlag` · `setFlagProvider` · `runtimeConfigFlagProvider` · `sessionContextFlagProvider` · `isRemoteKilled` · types `FlagProvider`, `FlagValue` |
 | `/i18n` | `initializeI18n` · `registerNamespace` · `setLocale` · `t` · `problemMessage` · `formatDate` · `formatNumber` · `formatMoney` |
@@ -396,7 +397,7 @@ The reference shell's navigator is `examples/shell/src/navigator.ts` (routes by 
 |---|---|---|
 | `sdkVersion`, `owner` | runtime creation | duplicate-copy detection |
 | `identity`, `consent`, `memorySessionId` | `/core` | everything |
-| `instruments` (port) | `/metrics` (no-op default) | `/http`, `/mfe`, `/react` |
+| `instruments` (port) | `/metrics` (`initializeMetrics` installs it; no-op default) | `/http`, `/mfe`, `/react` |
 | `config` | `/config` | everything |
 | `tracing`, `logging`, `metrics` | their subpaths | their subpaths, `/testing` |
 | `pageRoute`, `routeTemplates` | `/logging` `setRouteTemplate` | logs, `/metrics` (bounds `page_route`) |
@@ -475,7 +476,7 @@ The export uses batch 50, flush 5 s, queue 1 000 (drop oldest), and at most 2 se
 
 | Tier | Constructor | Names | Labels injected |
 |---|---|---|---|
-| 1 platform | none public; the instrument port (`/http`, `/mfe`, `/react`) | `platform_web_*` | page identity; **no-op until ratified** (§15) |
+| 1 platform | none public; the instrument port (`/http`, `/mfe`, `/react`) | `platform_web_*` | page identity; recorded once `initializeMetrics` runs (ratified, v2.12.0) |
 | 2 domain | `getDomainMeter({ mfe? })` | only registry entries with `tier: "domain"` for the scope's domain | `service`, `environment` (+ `domain`) |
 | 3 service | `getServiceMeter({ mfe? })` | `<domain>_<service>_<metric>` (gincommon `ServicePrefix`) | same |
 
@@ -496,7 +497,7 @@ A Tier 3 metric declares at most 8 labels besides `domain`, `service` and `envir
 
 `pnpm metrics:parity` compares the SDK's registration checks with gincommon's `metricslint` case by case (recorded differences are listed in the script). It also runs `metricslint check -strict` on the SDK's rendered inventory.
 
-The proposed Tier 1 browser metrics and their labels are listed in [docs/observability/README.md](../observability/README.md#tier-1-browser-metrics-proposed).
+The Tier 1 browser metrics and their labels are listed in [docs/observability/README.md](../observability/README.md#tier-1-browser-metrics).
 
 ### 7.5 Page hide and unload: one keepalive budget (`src/internal/unload`)
 
@@ -517,7 +518,7 @@ The platform's Collector is deployed elsewhere; this repository ships its **refe
 
 | Tier | Does |
 |---|---|
-| Gateway (`gateway.yaml`, behind `/otel/*`, any number of replicas) | OTLP/HTTP on `/otel/v1/*`; keeps only the SDK's resource attributes on traces and logs (`service.name`, `service.version`, `service.namespace`, `deployment.environment.name`) and none on metrics (labels carry the identity; a version or forged name would split or mint series); allowlists metric names (a Tier 1 name of the proposal, or a `<domain>_*` matching the `domain` label, with a unit suffix), label keys (Tier 1 and Tier 2: the registry's and the proposal's; Tier 3: snake_case, not prohibited, at most 8 besides the const labels) and label values (registry vocabulary, this deployment's environment); `page_route` over 64 characters becomes `unknown`; cuts values at 128 characters; routes each metric stream to one aggregator (`loadbalancing`, `routing_key: streamID`) |
+| Gateway (`gateway.yaml`, behind `/otel/*`, any number of replicas) | OTLP/HTTP on `/otel/v1/*`; keeps only the SDK's resource attributes on traces and logs (`service.name`, `service.version`, `service.namespace`, `deployment.environment.name`) and none on metrics (labels carry the identity; a version or forged name would split or mint series); allowlists metric names (a registered Tier 1 name, or a `<domain>_*` matching the `domain` label, with a unit suffix), label keys (Tier 1 and Tier 2: the registry's and the proposal's; Tier 3: snake_case, not prohibited, at most 8 besides the const labels) and label values (registry vocabulary, this deployment's environment); `page_route` over 64 characters becomes `unknown`; cuts values at 128 characters; routes each metric stream to one aggregator (`loadbalancing`, `routing_key: streamID`) |
 | Aggregator (`aggregator.yaml`) | Re-stamps each delta with its arrival time (device clocks are not trusted), then `delta_to_cumulative` for Mimir. One converter per stream: two Collectors converting the same stream would write conflicting totals |
 
 The allowlists bound what one request adds, not the product of allowed values: set Mimir's per-tenant series limits too (`examples/collector/README.md`). `examples/collector/test` keeps the allowlists equal to the metric registry; `pnpm test-collector` (CI job `collector`) runs two gateways and two aggregators in the Collector image; the integrated stack routes `/otel` through both tiers.
@@ -706,8 +707,8 @@ CSP violations after bootstrap are logged by `installGlobalErrorHandlers` (direc
 | `/auth` | warn (essential) / error | `workspace resolve failed` · `workspace resolve rejected: realm does not fit the slug` · `workspace not cached: slug and realm do not match` | PUB-1 and cache checks |
 | `/auth` | error | `session listener failed` · `beforeRedirect listener failed` | a listener threw |
 
-### 11.2 Metrics (Tier 1, proposed)
-The `platform_web_*` metrics (vitals, the HTTP client, remote loads, errors) are recorded through the instrument port. They are no-ops until the names are ratified and the binding ships (§15). The list is in [docs/observability/README.md](../observability/README.md).
+### 11.2 Metrics (Tier 1)
+The `platform_web_*` metrics (vitals, the HTTP client, remote loads, errors) are recorded through the instrument port. They are approved in platform-gincommon v2.12.0 and bound by `initializeMetrics` (`startWebVitals()` reports the vitals with `web-vitals`). The list is in [docs/observability/README.md](../observability/README.md).
 
 ### 11.3 Counters for tests and support
 `tracingStats()`, `loggingStats()` and `metricsStats()` (internal) count exported items, items dropped because the queue was full or consent was missing, export failures and beacons. `/testing`'s `createTestPlatform` exposes the logs and spans that would have been exported, `signOuts` (its shell's `signOut`, for `useSignOut`) and `contextRefreshes` (calls of the `refreshContext` option, for `useRefreshSessionContext`; none by default); a new platform stops the previous one (unload listeners, logging, tracing, identity provider).
@@ -845,7 +846,7 @@ See ARCHITECTURE.md § Testing strategy. Key guarantees under test:
 
 | Item | State | Effect until closed |
 |---|---|---|
-| Tier 1 `platform_web_*` metrics (design step 15) | Waiting on governance ratification (§D5, §D6 K) | The instrument port is a no-op; `startWebVitals` records nothing. Includes `httpStream` (the end of an `ApiClient.stream` body; proposed as `platform_web_http_stream_duration_seconds` and `platform_web_http_stream_failures_total`, [handoff](../handoff/gincommon-stream-metrics-handoff.md); `outcome` `complete` / `aborted` / `idle_timeout` / `network` / `limit`): the hook is ready, no provisional metric name is introduced. Remaining: bind the approved names and validate emission |
+| Emission of `platform_web_*` through a real Collector (`test/browser`) | Open (the metrics are bound and unit-tested with an in-memory exporter, design step 15) | Not proven end to end in a browser |
 | OTLP → Prometheus name translation check for `platform_web_*` | Deferred to step 15 | — |
 | Gateway issues from the integrated run (3: Envoy's own errors are not problem+json; 9: JWKS cache on key rotation; 14: `x-request-id` rewritten) | Open with Platform; IAM offers the two-phase key-rotation runbook | The SDK reads the gateway's plain replies as synthetic problems |
 | Reference Collector deployment | `examples/collector` is a reference; the platform Collector is deployed by Platform observability | The browser's metrics need the two tiers (§7.6) to aggregate correctly |

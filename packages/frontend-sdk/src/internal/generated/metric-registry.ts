@@ -171,6 +171,46 @@ export const METRIC_REGISTRY = {
       60,
       300,
       1800
+    ],
+    "audit_delivery_lag": [
+      1,
+      5,
+      15,
+      60,
+      300,
+      900,
+      3600,
+      14400
+    ],
+    "web_vitals": [
+      0.05,
+      0.1,
+      0.2,
+      0.3,
+      0.5,
+      0.8,
+      1,
+      1.2,
+      1.8,
+      2.5,
+      3,
+      4,
+      6,
+      10
+    ],
+    "web_stream": [
+      1,
+      2,
+      5,
+      10,
+      20,
+      30,
+      45,
+      60,
+      90,
+      120,
+      180,
+      300
     ]
   },
   "labels": {
@@ -187,7 +227,9 @@ export const METRIC_REGISTRY = {
         "notifications",
         "documents",
         "bff",
-        "portal"
+        "portal",
+        "llm",
+        "commercial"
       ]
     },
     "environment": {
@@ -237,7 +279,9 @@ export const METRIC_REGISTRY = {
     },
     "label": {
       "values": [
-        "event_type"
+        "event_type",
+        "page_route",
+        "mfe"
       ]
     },
     "library": {
@@ -247,7 +291,11 @@ export const METRIC_REGISTRY = {
         "platform-pgcommon",
         "platform-fastapicommon",
         "platform-eventcommon",
-        "platform-pgcommon-py"
+        "platform-pgcommon-py",
+        "platform-audit",
+        "platform-sealing",
+        "platform-encryption",
+        "platform-encryption-py"
       ]
     },
     "library_version": {
@@ -268,6 +316,10 @@ export const METRIC_REGISTRY = {
         "OTHER"
       ]
     },
+    "mfe": {
+      "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+      "max_values": 100
+    },
     "operation": {
       "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
       "max_values": 100
@@ -279,6 +331,10 @@ export const METRIC_REGISTRY = {
         "error"
       ]
     },
+    "page_route": {
+      "pattern": "^(unknown|/[A-Za-z0-9_./:*~-]*)$",
+      "max_values": 500
+    },
     "pool": {
       "pattern": "^[a-z][a-z0-9_]{0,31}$",
       "max_values": 10
@@ -286,6 +342,13 @@ export const METRIC_REGISTRY = {
     "queue": {
       "pattern": "^(unknown|[A-Za-z0-9][A-Za-z0-9._-]{0,79})$",
       "max_values": 100
+    },
+    "rating": {
+      "values": [
+        "good",
+        "needs_improvement",
+        "poor"
+      ]
     },
     "reason": {
       "pattern": "^[a-z][a-z0-9_]{0,63}$",
@@ -339,6 +402,15 @@ export const METRIC_REGISTRY = {
         "missing_or_invalid_guc",
         "missing_primary_email",
         "other"
+      ]
+    },
+    "vital": {
+      "values": [
+        "lcp",
+        "inp",
+        "cls",
+        "ttfb",
+        "fcp"
       ]
     }
   },
@@ -647,7 +719,7 @@ export const METRIC_REGISTRY = {
       "unit": "seconds",
       "buckets": "dependency_request",
       "status": "proposed",
-      "help": "Client-observed wall time of one call to an external dependency — SNS (publish, publish_batch), SQS (receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url) or the configured schema-registry codec (encode, decode) — by outcome. The _count series counts calls. receive_message is a long poll: its duration includes up to WaitTimeSeconds (default 20 s) of waiting on an empty queue, so exclude it from latency views (it stays meaningful for error rates).",
+      "help": "Client-observed wall time of one call to an external dependency — SNS (publish, publish_batch), SQS (receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url), the configured schema-registry codec (encode, decode), or a platform-sealing dependency — OpenBao (login, sign, keys, chain), a timestamp authority (stamp, anchor) or the revocation augmenter (extend) — or a platform-encryption dependency — OpenBao transit (login, encrypt, decrypt, datakey, hmac, keys, config, delete) — by outcome. The _count series counts calls. receive_message is a long poll: its duration includes up to WaitTimeSeconds (default 20 s) of waiting on an empty queue, so exclude it from latency views (it stays meaningful for error rates).",
       "labels": [
         "dependency",
         "operation",
@@ -753,12 +825,12 @@ export const METRIC_REGISTRY = {
       "labels": []
     },
     {
-      "name": "platform_outbox_oldest_pending_age",
+      "name": "platform_outbox_oldest_pending_age_seconds",
       "tier": "platform",
       "owner": "platform-events",
       "type": "gauge",
       "status": "proposed",
-      "help": "Age of the oldest unpublished outbox event (now − created_at), 0 when nothing is unpublished, sampled every GaugeInterval. Transient publish failures never dead-letter, so this is the signal that delivery has stopped even when the backlog is small (e.g. a credential outage on a low-volume service).",
+      "help": "Age in seconds of the oldest unpublished outbox event (now − created_at), 0 when nothing is unpublished, sampled every GaugeInterval. Transient publish failures never dead-letter, so this is the signal that delivery has stopped even when the backlog is small (e.g. a credential outage on a low-volume service).",
       "labels": []
     },
     {
@@ -853,13 +925,15 @@ export const METRIC_REGISTRY = {
       "owner": "platform-events",
       "type": "counter",
       "status": "proposed",
-      "help": "A label value the library replaced because it exceeded its cardinality bound: event_type over 128 bytes → `__oversized__`, or a new distinct event_type beyond the per-process limit (default 200) → `__other__`. Counts replacements. Non-zero means a misconfigured or adversarial producer, or a limit set below the service's real number of event types.",
+      "help": "A label value replaced because it exceeded its cardinality bound. label=event_type (platform-events): event_type over 128 bytes → `__oversized__`, or a new distinct event_type beyond the per-process limit (default 200) → `__other__`. Counts replacements. Non-zero means a misconfigured or adversarial producer, or a limit set below the service's real number of event types.",
       "labels": [
         "label"
       ],
       "label_values": {
         "label": [
-          "event_type"
+          "event_type",
+          "page_route",
+          "mfe"
         ]
       }
     },
@@ -1114,6 +1188,442 @@ export const METRIC_REGISTRY = {
       ]
     },
     {
+      "name": "platform_audit_deliveries_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "One audit-entry delivery attempt to Audit Log AL-5/AL-6 by the platform-audit library, by mode (operation), registry outcome and library reason. reason: delivered (201/200 replay), retry (429, 5xx, timeout, connection error, 404/405/408/413/421/425, or a 4xx without an errorCode), skew (422 UNKNOWN_ENTRY_TYPE; the entry waits), not_admitted (401/403; waits), rejected (any other 4xx with an errorCode: Audit Log's verdict; parked), invalid (stored row not sendable; parked without a call).",
+      "labels": [
+        "operation",
+        "outcome",
+        "reason"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver",
+          "sync_write"
+        ],
+        "outcome": [
+          "success",
+          "failure",
+          "error"
+        ],
+        "reason": [
+          "delivered",
+          "retry",
+          "skew",
+          "not_admitted",
+          "rejected",
+          "invalid"
+        ]
+      }
+    },
+    {
+      "name": "platform_audit_delivery_lag_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "audit_delivery_lag",
+      "status": "approved",
+      "help": "Time from an audit entry being queued (enqueue in the business transaction, or an operator re-queue) to Audit Log accepting it. Not observed for entries that waited on skew or not_admitted, whose wait is a deployment elsewhere. SLI for the delivery SLO (99.9% within 300 s, 30 d), enforced since ratification on 2026-11-15.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver"
+        ]
+      }
+    },
+    {
+      "name": "platform_audit_pending_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Rows in the service's pending_audit_entries table with status pending (due, leased, or waiting on skew / not_admitted).",
+      "labels": []
+    },
+    {
+      "name": "platform_audit_waiting_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Pending audit rows whose last outcome was skew or not_admitted: waiting by design on a taxonomy deploy or an admission change in Audit Log.",
+      "labels": []
+    },
+    {
+      "name": "platform_audit_failed_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Audit rows parked as failed (rejected, invalid, or retry budget spent), awaiting an operator's disposition.",
+      "labels": []
+    },
+    {
+      "name": "platform_audit_disposed_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Audit rows an operator discarded or resolved: content scrubbed, retained until the configured retention, then purged with an audit entry.",
+      "labels": []
+    },
+    {
+      "name": "platform_audit_oldest_pending_age_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Seconds since the oldest pending audit row was queued, excluding rows waiting on skew / not_admitted; 0 when none. The signal that delivery has stopped.",
+      "labels": []
+    },
+    {
+      "name": "platform_audit_oldest_failed_age_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Seconds since the oldest parked (failed) audit row parked; 0 when none.",
+      "labels": []
+    },
+    {
+      "name": "platform_audit_invalid_entries_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "An audit entry the library refused to write at enqueue (it failed client-side validation, or its INSERT was rejected by a data, constraint or RLS error under a savepoint). The entry is lost; the business write still commits. Critical: an audit gap.",
+      "labels": [
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "key",
+          "tenant_id",
+          "required_field",
+          "occurred_at",
+          "actor",
+          "target",
+          "ip_address",
+          "metadata",
+          "nul_character",
+          "insert_rejected"
+        ]
+      }
+    },
+    {
+      "name": "platform_audit_buffer_dropped_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "An audit entry the fire-and-forget buffer mode dropped: buffer full (overflow), retry attempts exhausted, or still buffered at shutdown.",
+      "labels": [
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "overflow",
+          "attempts",
+          "shutdown"
+        ]
+      }
+    },
+    {
+      "name": "platform_audit_buffer_entries",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Audit entries waiting in the in-memory buffer of the fire-and-forget mode, per process.",
+      "labels": []
+    },
+    {
+      "name": "platform_audit_delivery_enabled",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "1 when audit delivery is configured (Audit Log base URL set), 0 when entries only accumulate.",
+      "labels": []
+    },
+    {
+      "name": "platform_audit_errors_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "An audit outbox store operation that failed: claim, backlog_query (gauges left at their last value), mark_delivered, mark_retry, mark_failed, release_lease, lease_lost (a fenced mark found the row re-claimed elsewhere), purge.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "claim",
+          "backlog_query",
+          "mark_delivered",
+          "mark_retry",
+          "mark_failed",
+          "release_lease",
+          "lease_lost",
+          "purge"
+        ]
+      }
+    },
+    {
+      "name": "platform_audit_batch_fallbacks_total",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "counter",
+      "status": "approved",
+      "help": "An AL-6 batch not delivered as sent: split in half after 422 BATCH_TOO_LARGE, or resent row by row through AL-5 after another whole-call 4xx that is Audit Log's verdict (an errorCode; not 401/403, which mean not admitted, nor 404/405/408/413/421/425 or a 4xx without an errorCode, which are retried).",
+      "labels": [
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "batch_too_large",
+          "whole_call_rejected"
+        ]
+      }
+    },
+    {
+      "name": "platform_audit_runner_last_tick_timestamp_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Heartbeat: Unix time the audit outbox runner (outbox_deliver) or the buffer recorder's oldest worker (buffer_deliver) last made progress. Moves at every iteration and after every delivery outcome, also during an Audit Log outage; only a hung or dead loop lets it grow old. Series exist only once the loop has started.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver"
+        ]
+      }
+    },
+    {
+      "name": "platform_audit_runner_up",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "1 while the audit outbox runner (outbox_deliver) or buffer recorder (buffer_deliver) is started, 0 after its loop exits. Series exist only once the loop has started, so absent() detects a service that never started it.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver"
+        ]
+      }
+    },
+    {
+      "name": "platform_audit_runner_stall_threshold_seconds",
+      "tier": "platform",
+      "owner": "platform-audit",
+      "type": "gauge",
+      "status": "approved",
+      "help": "The heartbeat age (seconds) beyond which the runner or recorder reports itself not alive; the same value its liveness check uses.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "outbox_deliver",
+          "buffer_deliver"
+        ]
+      }
+    },
+    {
+      "name": "platform_sealing_operations_total",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "counter",
+      "status": "approved",
+      "help": "One per public call of the platform-sealing library, by operation, outcome and reason. reason is empty when outcome=success; otherwise a library failure class, or unknown for an error outside the library's taxonomy.",
+      "labels": [
+        "operation",
+        "outcome",
+        "reason"
+      ],
+      "label_values": {
+        "operation": [
+          "record",
+          "pdf",
+          "stamp",
+          "anchor",
+          "verify",
+          "verify_pdf",
+          "verify_anchor"
+        ],
+        "outcome": [
+          "success",
+          "error"
+        ],
+        "reason": [
+          "",
+          "key_service",
+          "no_chain",
+          "cert_expired",
+          "cert_untrusted",
+          "cert_revoked",
+          "revocation_unavailable",
+          "revocation_missing",
+          "augmenter_unavailable",
+          "augment_invalid",
+          "timestamp_unreachable",
+          "timestamp_refused",
+          "timestamp_untrusted",
+          "invalid_input",
+          "timeout",
+          "canceled",
+          "hash_mismatch",
+          "signature_invalid",
+          "imprint_mismatch",
+          "token_untrusted",
+          "key_unavailable",
+          "unknown"
+        ]
+      }
+    },
+    {
+      "name": "platform_sealing_duration_seconds",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "request_duration",
+      "status": "approved",
+      "help": "Wall time of one public call of the platform-sealing library, by operation.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "record",
+          "pdf",
+          "stamp",
+          "anchor",
+          "verify",
+          "verify_pdf",
+          "verify_anchor"
+        ]
+      }
+    },
+    {
+      "name": "platform_sealing_chain_cache_entries",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Certificate chains cached by the transit client, one per tenant and key version, per process.",
+      "labels": []
+    },
+    {
+      "name": "platform_encryption_operations_total",
+      "tier": "platform",
+      "owner": "platform-encryption",
+      "type": "counter",
+      "status": "approved",
+      "help": "One per public call of platform-encryption, by operation, outcome (success, error) and bounded reason. reason is empty when outcome=success.",
+      "labels": [
+        "operation",
+        "outcome",
+        "reason"
+      ],
+      "label_values": {
+        "operation": [
+          "encrypt",
+          "decrypt_batch",
+          "datakey",
+          "unwrap",
+          "rebind",
+          "hmac",
+          "key_read",
+          "open_object",
+          "destroy",
+          "reapply",
+          "exists"
+        ],
+        "outcome": [
+          "success",
+          "error"
+        ],
+        "reason": [
+          "",
+          "engine_unavailable",
+          "key_missing",
+          "context_mismatch",
+          "key_misconfigured",
+          "tampered",
+          "invalid_input",
+          "access_denied",
+          "protocol_error",
+          "timeout",
+          "canceled",
+          "unknown"
+        ]
+      }
+    },
+    {
+      "name": "platform_encryption_duration_seconds",
+      "tier": "platform",
+      "owner": "platform-encryption",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "request_duration",
+      "status": "approved",
+      "help": "Wall time of one public call of platform-encryption, by operation, including retries and batch splitting.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "encrypt",
+          "decrypt_batch",
+          "datakey",
+          "unwrap",
+          "rebind",
+          "hmac",
+          "key_read",
+          "open_object",
+          "destroy",
+          "reapply",
+          "exists"
+        ]
+      }
+    },
+    {
+      "name": "platform_encryption_decrypt_failures_total",
+      "tier": "platform",
+      "owner": "platform-encryption",
+      "type": "counter",
+      "status": "approved",
+      "help": "Classified decrypt failures per item or object part, counted once by the layer that finalises the class (the transit adapter for batch items, the envelope reader for parts). A whole-call failure is not multiplied by batch size.",
+      "labels": [
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "engine_unavailable",
+          "key_missing",
+          "context_mismatch",
+          "tampered"
+        ]
+      }
+    },
+    {
       "name": "iam_auth_events_total",
       "tier": "domain",
       "domain": "iam",
@@ -1214,6 +1724,184 @@ export const METRIC_REGISTRY = {
       "labels": [
         "event_type"
       ]
+    },
+    {
+      "name": "platform_web_vitals_seconds",
+      "tier": "platform",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "web_vitals",
+      "status": "approved",
+      "help": "One web-vitals measurement of a time-valued vital on a page view: LCP (largest contentful paint), INP (interaction to next paint), TTFB (time to first byte) or FCP (first contentful paint), reported once per page view when the library finalises it (INP and LCP on page hide). CLS is unitless and is reported only in platform_web_vital_ratings_total.",
+      "labels": [
+        "vital",
+        "page_route"
+      ],
+      "label_values": {
+        "vital": [
+          "lcp",
+          "inp",
+          "ttfb",
+          "fcp"
+        ]
+      },
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_vital_ratings_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "One web-vitals measurement of a vital on a page view, by the library's rating against Google's thresholds (good, needs_improvement, poor). Every vital is counted, CLS included, so the share of good page views is available for all five.",
+      "labels": [
+        "vital",
+        "rating",
+        "page_route"
+      ],
+      "label_values": {
+        "vital": [
+          "lcp",
+          "inp",
+          "cls",
+          "ttfb",
+          "fcp"
+        ]
+      },
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_http_client_duration_seconds",
+      "tier": "platform",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "request_duration",
+      "status": "approved",
+      "help": "Wall time of one logical API call made by the browser through the SDK's HTTP client, from the call to its result, retries and token refresh included, as the user experiences it. Calls that ended with no HTTP status are classified like the server's: a caller abort as 4xx/client_error, a timeout or network failure as 5xx/server_error, and are also counted in platform_web_http_client_failures_total. A streamed response (ApiClient.stream, a text/event-stream body read frame by frame) ends this measurement when its response headers arrive; the body is measured by platform_web_http_stream_duration_seconds.",
+      "labels": [
+        "method",
+        "route",
+        "status_class",
+        "error_class",
+        "mfe"
+      ],
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_http_client_failures_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "A browser API call (as in platform_web_http_client_duration_seconds) that ended with no HTTP status, by reason: timeout (the SDK's deadline), network (the request failed below HTTP: offline, DNS, TLS, connection reset, CORS) or aborted (the caller cancelled it, e.g. the user navigated away). The server never sees these, so they exist only on the client.",
+      "labels": [
+        "route",
+        "reason",
+        "mfe"
+      ],
+      "label_values": {
+        "reason": [
+          "timeout",
+          "network",
+          "aborted"
+        ]
+      },
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_http_stream_duration_seconds",
+      "tier": "platform",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "web_stream",
+      "status": "approved",
+      "help": "Wall time of one streamed API response read by the browser through the SDK's ApiClient.stream (a text/event-stream body, e.g. an AI draft), from the response headers (the first byte) to the end of the body, by outcome: success, the stream ended as the server finished it; error, it ended abnormally (idle timeout, dropped connection or a size limit). A stream the caller cancelled (the user navigated away, pressed stop, signed out) is not recorded here; it is counted in platform_web_http_stream_failures_total. The wait for the first byte is in platform_web_http_client_duration_seconds.",
+      "labels": [
+        "route",
+        "outcome",
+        "mfe"
+      ],
+      "label_values": {
+        "outcome": [
+          "success",
+          "error"
+        ]
+      },
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_http_stream_failures_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "A streamed API response (as in platform_web_http_stream_duration_seconds) that did not end as the server finished it, by reason: aborted (the caller cancelled it, or the user signed out or switched workspace), idle_timeout (nothing arrived for the SDK's idle limit, 45 s by default), network (the connection dropped below HTTP) or limit (a frame over 1 MiB or a stream over 16 MiB). A refusal before the first byte is an ordinary API call and appears in platform_web_http_client_duration_seconds.",
+      "labels": [
+        "route",
+        "reason",
+        "mfe"
+      ],
+      "label_values": {
+        "reason": [
+          "aborted",
+          "idle_timeout",
+          "network",
+          "limit"
+        ]
+      },
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_remote_load_seconds",
+      "tier": "platform",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "dependency_request",
+      "status": "approved",
+      "help": "Wall time to load one micro-frontend module for the page (the SDK's loadRemote: manifest entry, remoteEntry.js with its integrity check, share negotiation, module evaluation), retries included, by outcome: success; failure, the remote is switched off by its kill switch; error, it could not be loaded.",
+      "labels": [
+        "mfe",
+        "outcome"
+      ],
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_remote_load_failures_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "A micro-frontend load that did not succeed, by reason: disabled (kill switch; outcome failure), timeout, network (entry script or chunk could not be fetched, integrity mismatch included), aborted (the caller cancelled it), incompatible (share negotiation refused the remote's SDK or React version, or the module failed to evaluate).",
+      "labels": [
+        "mfe",
+        "reason"
+      ],
+      "label_values": {
+        "reason": [
+          "disabled",
+          "timeout",
+          "network",
+          "aborted",
+          "incompatible"
+        ]
+      },
+      "owner": "platform-reactcommon"
+    },
+    {
+      "name": "platform_web_errors_total",
+      "tier": "platform",
+      "type": "counter",
+      "status": "approved",
+      "help": "An error the SDK captured in the page, by capture point (source): unhandled_error (window error event), unhandled_rejection (unhandledrejection event), boundary (an error a React error boundary caught), chunk_load (a script chunk of the current build could not be loaded; the page reloads once to pick up the new build). One count per error.",
+      "labels": [
+        "source",
+        "mfe"
+      ],
+      "label_values": {
+        "source": [
+          "unhandled_error",
+          "unhandled_rejection",
+          "boundary",
+          "chunk_load"
+        ]
+      },
+      "owner": "platform-reactcommon"
     }
   ],
   "legacyNames": [
@@ -1258,6 +1946,7 @@ export const METRIC_REGISTRY = {
     "events_inbox_duplicates_total",
     "events_dlq_forwarded_total",
     "events_oversized_event_type_label_total",
+    "platform_outbox_oldest_pending_age",
     "pgcommon_query_total",
     "pgcommon_query_duration_seconds",
     "pgcommon_pool_acquire_total",

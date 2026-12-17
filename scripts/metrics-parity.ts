@@ -7,7 +7,7 @@
 //    metricslint; its verdict (any error or none) must match the SDK's, except where a case
 //    records why the construction-time and scrape-time rules legitimately differ.
 // 2. A sample of real SDK instruments is rendered with renderMetricInventory and must pass
-//    `metricslint check -strict -allow-proposed-owner platform-reactcommon`.
+//    `metricslint check -strict -allow-proposed-owner platform-reactcommon` (kept for a future entry still proposed; the platform_web_* ones are approved).
 // Needs `go` and the gincommon checkout under PLATFORM_ROOT (as contracts:sync does).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

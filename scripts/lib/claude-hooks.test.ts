@@ -29,7 +29,6 @@ describe('guard-generated.sh', () => {
     ['packages/eslint-plugin/src/generated/sdk.ts', 'pnpm exports:sync'],
     ['packages/frontend-sdk/api/http.api.md', 'pnpm api'],
     ['docs/observability/metric-registry.md', 'pnpm docs:sync'],
-    ['docs/observability/tier1-proposal.md', 'pnpm docs:sync'],
     ['docs/problem-details/registry.md', 'pnpm docs:sync'],
     ['docs/architecture/mermaid/package-dependencies.mmd', 'pnpm docs:sync'],
     ['.env', 'local, untracked config'],

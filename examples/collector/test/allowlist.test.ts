@@ -1,6 +1,6 @@
 // The gateway's allowlists (examples/collector/gateway.yaml) are the metric registry's vocabulary: the
-// domains and the service pattern of contracts/metric-registry.json, and the Tier 1 browser labels of
-// monitoring/registry/platform-web.proposal.json. A domain added to the registry, or a label value
+// domains, the service pattern, the Tier 1 platform_web_* names and the browser labels of
+// contracts/metric-registry.json. A domain added to the registry, or a label value
 // ratified, must reach the gateway too, or its points are dropped there. No Docker: test/collector runs
 // the configuration itself.
 import { readFileSync } from 'node:fs';
@@ -11,12 +11,8 @@ import { MAX_SERVICE_LABELS } from '../../../packages/frontend-sdk/src/metrics/c
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const gateway = readFileSync(join(ROOT, 'examples/collector/gateway.yaml'), 'utf8');
-const proposal = JSON.parse(readFileSync(join(ROOT, 'monitoring/registry/platform-web.proposal.json'), 'utf8')) as {
-  labels: Record<string, { pattern?: string; values?: string[] }>;
-  metrics: { name: string }[];
-};
-/** Tier 1 (the proposal) and Tier 2 (registry domain metrics): the names whose label keys the registry fixes. */
-const tier1 = proposal.metrics.map((m) => m.name);
+/** Tier 1 (the platform_web_* entries) and Tier 2 (registry domain metrics): the names whose label keys the registry fixes. */
+const tier1 = (METRIC_REGISTRY.metrics as readonly { name: string; tier: string }[]).filter((m) => m.tier === 'platform' && m.name.startsWith('platform_web_')).map((m) => m.name);
 const registered = [...tier1, ...(METRIC_REGISTRY.metrics as readonly { name: string; tier: string }[]).filter((m) => m.tier === 'domain').map((m) => m.name)];
 const labels = METRIC_REGISTRY.labels as Record<string, { pattern?: string; values?: readonly string[] }>;
 
@@ -38,28 +34,28 @@ describe('examples/collector/gateway.yaml allowlists', () => {
   });
 
   // Review 2: any platform_web_<x>_total minted series.
-  it('accepts only the proposal\'s platform_web_* names', () => {
+  it('accepts only the registry\'s platform_web_* names', () => {
     expect(tier1.length).toBeGreaterThan(0);
     expect(allowlist).toContain(`- IsMatch(name, "^platform_web_") and not IsMatch(name, "^${alternation(tier1)}$")`);
   });
 
-  it('uses the registry pattern for service, and the Tier 1 proposal for the browser labels', () => {
+  it('uses the registry pattern for service, and the registry for the browser labels', () => {
     expect(gatewayPattern('attributes["service"]')).toEqual([labels.service!.pattern]);
-    for (const label of ['page_route', 'mfe']) expect(gatewayPattern(`attributes["${label}"]`), label).toEqual([proposal.labels[label]!.pattern]);
-    for (const label of ['vital', 'rating']) expect(gatewayPattern(`attributes["${label}"]`), label).toEqual([`^${alternation(proposal.labels[label]!.values!)}$`]);
+    for (const label of ['page_route', 'mfe']) expect(gatewayPattern(`attributes["${label}"]`), label).toEqual([labels[label]!.pattern]);
+    for (const label of ['vital', 'rating']) expect(gatewayPattern(`attributes["${label}"]`), label).toEqual([`^${alternation(labels[label]!.values!)}$`]);
   });
 
-  it('checks every label the proposal defines', () => {
-    for (const label of Object.keys(proposal.labels)) expect(gatewayPattern(`attributes["${label}"]`), label).toHaveLength(1);
+  it('checks every browser label the registry defines', () => {
+    for (const label of ['page_route', 'mfe', 'vital', 'rating']) expect(gatewayPattern(`attributes["${label}"]`), label).toHaveLength(1);
   });
 
   // Review 2: extra label keys passed the gateway, so anyone POSTing to /otel could mint series.
-  it('keeps exactly the registry and Tier 1 proposal label keys on a Tier 1 or Tier 2 metric point', () => {
+  it('keeps exactly the registry label keys on a Tier 1 or Tier 2 metric point', () => {
     const m = /context: datapoint\n\s+statements:\n\s+- keep_keys\(attributes, \[([^\]]+)\]\) where IsMatch\(metric\.name, "([^"]+)"\)/.exec(gateway);
     expect(m).not.toBeNull();
     const keys = m![1];
     expect(m![2]).toBe(`^${alternation(registered)}$`);
-    const want = [...new Set([...Object.keys(labels), ...Object.keys(proposal.labels)])].sort();
+    const want = Object.keys(labels).sort();
     expect(JSON.parse(`[${keys!}]`)).toEqual(want);
     for (const constLabel of METRIC_REGISTRY.constLabels) expect(want).toContain(constLabel);
   });
@@ -92,9 +88,9 @@ describe('examples/collector/gateway.yaml allowlists', () => {
     }
   });
 
-  it('caps page_route at 64 characters of the proposal pattern, after the allowlist', () => {
+  it('caps page_route at 64 characters of the registry pattern, after the allowlist', () => {
     const cap = [...gateway.matchAll(/set\(attributes\["page_route"\], "unknown"\) where .*IsMatch\(attributes\["page_route"\], "([^"]+)"\)/g)].map((m) => m[1]!);
-    expect(cap).toEqual([proposal.labels.page_route!.pattern!.replace(']*)$', ']{0,63})$')]);
+    expect(cap).toEqual([labels.page_route!.pattern!.replace(']*)$', ']{0,63})$')]);
     const route = new RegExp(cap[0]!);
     expect(route.test(`/${'a'.repeat(63)}`)).toBe(true);
     expect(route.test(`/${'a'.repeat(64)}`)).toBe(false);

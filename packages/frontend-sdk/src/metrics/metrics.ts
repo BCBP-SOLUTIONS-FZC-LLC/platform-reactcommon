@@ -1,8 +1,8 @@
 // Browser metrics under the Enterprise Platform Observability Standard (design doc §C1 /metrics):
 // Tier 2 (domain) and Tier 3 (service) meters for shell and remote code, central injection of
 // domain/service/environment, the standard's registration and label rules, and a delta OTLP
-// exporter gated on telemetry consent. Tier 1 (platform_web_*) names are bound in a later step,
-// after governance ratifies them (§D6 K); until then the SDK records none.
+// exporter gated on telemetry consent. Tier 1 (platform_web_*) is bound to the internal instrument
+// port by initializeMetrics (the names were ratified in platform-gincommon v2.12.0, §D6 K).
 import type { Counter as OtelCounter, Histogram as OtelHistogram } from '@opentelemetry/api';
 import { AggregationTemporalityPreference, OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { JsonMetricsSerializer } from '@opentelemetry/otlp-transformer';
@@ -10,6 +10,7 @@ import { resourceFromAttributes } from '@opentelemetry/resources';
 import { MeterProvider, PeriodicExportingMetricReader, type PushMetricExporter, type ResourceMetrics } from '@opentelemetry/sdk-metrics';
 import { tryGetConfig } from '../config/index.ts';
 import { NotInitializedError, getIdentity, hasConsent, sanitizeString, type MfeScope } from '../core/index.ts';
+import { NOOP_INSTRUMENTS, type PlatformInstruments } from '../internal/instruments.ts';
 import { getRuntime } from '../internal/runtime.ts';
 import { keepaliveLeft, metricsShare, onUnload, reserveKeepalive, setMetricsShare, spendKeepalive } from '../internal/unload.ts';
 import { collectorUrl } from '../internal/urls.ts';
@@ -22,6 +23,7 @@ import {
   checkDomainMetricOwner,
   checkServiceMetricShape,
   checkServicePrefix,
+  platformMetricEntry,
   labelDefinition,
   type MetricType,
   type RegistryMetric,
@@ -417,6 +419,7 @@ export function initializeMetrics(o: { otlpBaseUrl: string; exportIntervalMs?: n
   s.provider = provider;
   s.meter = provider.getMeter('@bcbp-solutions-fzc-llc/frontend-sdk');
   setMetricsShare(undefined); // the default share until an interval has been sent
+  getRuntime().instruments = platformInstruments();
   // One send at a time: a pagehide during the hidden phase's collection is covered by it.
   let sending: Promise<void> | undefined;
   const send = () => {
@@ -443,6 +446,7 @@ export async function shutdownMetrics(o?: { discardLastInterval?: boolean }): Pr
   if (!provider) return;
   if (o?.discardLastInterval && s.discarding) s.discarding.on = true;
   s.removeListeners();
+  getRuntime().instruments = NOOP_INSTRUMENTS;
   setMetricsShare(0);
   s.provider = undefined;
   s.meter = undefined;
@@ -450,12 +454,98 @@ export async function shutdownMetrics(o?: { discardLastInterval?: boolean }): Pr
   await provider.shutdown().catch(() => {});
 }
 
+/** A Tier 1 recorder bound to the page identity: the registry entry gives help, labels and buckets. */
+function platformRecorder(type: MetricType, name: string): (value: number, labels: Record<string, string>) => void {
+  let rec: InstrumentRecord | undefined;
+  return (value, labels) => {
+    const id = resolveScope(undefined);
+    if (!id) return;
+    rec ??= register({
+      name,
+      type,
+      help: platformMetricEntry(type, name).help,
+      labelNames: [...platformMetricEntry(type, name).labels],
+      buckets: type === 'histogram' ? bucketPreset(platformMetricEntry(type, name).buckets ?? '') : undefined,
+      entry: platformMetricEntry(type, name),
+      identity: id,
+    });
+    record(rec, value, labels);
+  };
+}
+
 /**
- * Shell only: Core Web Vitals. They are recorded as platform_web_vitals_seconds and
- * platform_web_vital_ratings_total, Tier 1 names that await governance ratification (design doc
- * §D5, §D6 K). Until the Tier 1 binding ships this records nothing.
+ * The real instrument port: the Tier 1 `platform_web_*` metrics (ratified in platform-gincommon v2.12.0),
+ * recorded through the same label, vocabulary and cardinality checks as Tier 2/3. `/http`, `/mfe` and
+ * `/react` call the port and never see a name. Installed by initializeMetrics, removed by shutdownMetrics.
  */
-export function startWebVitals(): void {}
+function platformInstruments(): PlatformInstruments {
+  const clientDuration = platformRecorder('histogram', 'platform_web_http_client_duration_seconds');
+  const clientFailures = platformRecorder('counter', 'platform_web_http_client_failures_total');
+  const streamDuration = platformRecorder('histogram', 'platform_web_http_stream_duration_seconds');
+  const streamFailures = platformRecorder('counter', 'platform_web_http_stream_failures_total');
+  const loadDuration = platformRecorder('histogram', 'platform_web_remote_load_seconds');
+  const loadFailures = platformRecorder('counter', 'platform_web_remote_load_failures_total');
+  const errors = platformRecorder('counter', 'platform_web_errors_total');
+  return Object.freeze({
+    httpClient(seconds, l) {
+      clientDuration(seconds, { method: l.method, route: l.route, status_class: l.status_class, error_class: l.error_class, mfe: l.mfe });
+      if (l.reason) clientFailures(1, { route: l.route, reason: l.reason, mfe: l.mfe });
+    },
+    httpStream(seconds, l) {
+      // A stream the caller cancelled is not a duration sample: only the failure counter sees it.
+      if (l.outcome === 'complete') streamDuration(seconds, { route: l.route, outcome: 'success', mfe: l.mfe });
+      else {
+        if (l.outcome !== 'aborted') streamDuration(seconds, { route: l.route, outcome: 'error', mfe: l.mfe });
+        streamFailures(1, { route: l.route, reason: l.outcome, mfe: l.mfe });
+      }
+    },
+    remoteLoad(seconds, l) {
+      loadDuration(seconds, { mfe: l.mfe, outcome: l.outcome });
+      if (l.reason) loadFailures(1, { mfe: l.mfe, reason: l.reason });
+    },
+    webError(l) {
+      errors(1, { source: l.source, mfe: l.mfe });
+    },
+  } satisfies PlatformInstruments);
+}
+
+/** Test seam: replaces the dynamic import of the `web-vitals` library. */
+let webVitalsLoader: () => Promise<typeof import('web-vitals')> = () => import('web-vitals');
+export function setWebVitalsLoaderForTests(loader: (() => Promise<typeof import('web-vitals')>) | undefined): void {
+  webVitalsLoader = loader ?? (() => import('web-vitals'));
+  webVitalsStarted = false;
+}
+let webVitalsStarted = false;
+
+/**
+ * Shell only: Core Web Vitals through the `web-vitals` library. LCP, INP, TTFB and FCP are recorded in
+ * `platform_web_vitals_seconds` (seconds) and every vital, CLS included, in
+ * `platform_web_vital_ratings_total` by the library's rating. The page route is the one the router
+ * registered with useRouteTemplate at report time (else `unknown`). Idempotent; with no page identity or
+ * without telemetry consent nothing leaves the page (the exporter is consent-gated).
+ */
+export function startWebVitals(): void {
+  if (webVitalsStarted) return;
+  webVitalsStarted = true;
+  const times = platformRecorder('histogram', 'platform_web_vitals_seconds');
+  const ratings = platformRecorder('counter', 'platform_web_vital_ratings_total');
+  void webVitalsLoader()
+    .then((wv) => {
+      const report = (vital: 'lcp' | 'inp' | 'cls' | 'ttfb' | 'fcp', timed: boolean) => (m: { value: number; rating: string }) => {
+        const page_route = getRuntime().pageRoute ?? 'unknown';
+        if (timed) times(m.value / 1000, { vital, page_route });
+        ratings(1, { vital, rating: m.rating.replace('-', '_'), page_route });
+      };
+      wv.onLCP(report('lcp', true));
+      wv.onINP(report('inp', true));
+      wv.onCLS(report('cls', false));
+      wv.onTTFB(report('ttfb', true));
+      wv.onFCP(report('fcp', true));
+    })
+    .catch(() => {
+      webVitalsStarted = false; // the library failed to load: a later call may retry
+    });
+}
 
 /** Internal: counters for drops and overflow. */
 export function metricsStats(): Readonly<MetricsStats> {

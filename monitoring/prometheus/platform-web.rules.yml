@@ -1,16 +1,11 @@
 # platform-reactcommon — reference Prometheus rules for web shells built on @bcbp-solutions-fzc-llc/frontend-sdk
 # (load alongside the backend services' rules).
 #
-# Enterprise Platform Observability Standard. Every rule here queries a Tier 1 platform_web_* metric
-# from monitoring/registry/platform-web.proposal.json, which awaits governance ratification
-# (docs/observability/tier1-ratification.md), so all of them live in the *.proposed groups and every
-# alert carries metric_status: proposed, to be routed (not paged) until the registry marks the metric
-# approved. Then move the rule to a platform_web.recording / platform_web.alerts group and drop the
-# label. test/unit/monitoring checks the split; promtool validates syntax and the alert unit tests in
-# platform-web.rules.test.yml (pnpm run rules-check).
-#
-# Until ratification the SDK records none of these metrics (its instrument port is a no-op), so these
-# rules evaluate to nothing; the interim alerts on logs and traces are in tier1-ratification.md.
+# Enterprise Platform Observability Standard. Every rule here queries a Tier 1 platform_web_* metric,
+# registered and approved in platform-gincommon's registry.json since v2.12.0 (the SDK's /metrics binds
+# them to its instrument port). test/unit/monitoring checks the rules against the registry's labels and
+# values; promtool validates syntax and the alert unit tests in platform-web.rules.test.yml
+# (pnpm run rules-check).
 #
 # Label note: every metric carries {domain, service, environment}, the page identity of the shell
 # (e.g. portal / web-app / prod). Remotes are told apart by mfe, never by domain. Aggregations keep
@@ -22,7 +17,7 @@
 # availability SLO uses the load histogram's _count, which has traffic on every page view.
 
 groups:
-  - name: platform_web.proposed.recording
+  - name: platform_web.recording
     interval: 30s
     rules:
       # ── Remote availability SLI: loads that succeeded, of loads attempted (kill switch excluded) ──
@@ -100,7 +95,7 @@ groups:
       - record: platform_web:errors:rate5m
         expr: sum by (domain, service, environment, mfe, source) (rate(platform_web_errors_total[5m]))
 
-  - name: platform_web.proposed.alerts
+  - name: platform_web.alerts
     rules:
       # SLO: 99.9% of remote loads succeed (monthly). Burning 14.4× the budget exhausts it in ~2 days.
       - alert: PlatformWebRemoteLoadErrorBudgetBurn
@@ -115,7 +110,6 @@ groups:
         for: 2m
         labels:
           severity: critical
-          metric_status: proposed
         annotations:
           summary: "Remote {{ $labels.mfe }} is failing to load fast enough to exhaust its monthly error budget"
           description: "Over 1.44% of loads of {{ $labels.mfe }} in {{ $labels.service }} ({{ $labels.environment }}) failed in both the last hour and the last 5 minutes."
@@ -128,7 +122,6 @@ groups:
         for: 10m
         labels:
           severity: warning
-          metric_status: proposed
         annotations:
           summary: "Remote {{ $labels.mfe }} is incompatible with the shell"
           description: "{{ $labels.service }} ({{ $labels.environment }}) has refused or failed to evaluate {{ $labels.mfe }} for 10 minutes: the remote was built against a newer SDK than the shell provides, or its module throws."
@@ -148,7 +141,6 @@ groups:
         for: 2m
         labels:
           severity: warning
-          metric_status: proposed
         annotations:
           summary: "Browser API calls from {{ $labels.service }} are failing fast enough to exhaust the monthly error budget"
           description: "Over 7.2% of API calls made by {{ $labels.service }} ({{ $labels.environment }}) ended in a 5xx, a timeout or a network failure in both the last hour and the last 5 minutes."
@@ -160,7 +152,6 @@ groups:
         for: 10m
         labels:
           severity: warning
-          metric_status: proposed
         annotations:
           summary: "{{ $labels.service }} pages cannot load their script chunks"
           description: "{{ $labels.service }} ({{ $labels.environment }}) has reported chunk-load errors for 10 minutes; pages reload once to pick up the new build, so users see a reload or a broken screen."
@@ -175,7 +166,6 @@ groups:
         for: 1h
         labels:
           severity: warning
-          metric_status: proposed
         annotations:
           summary: "{{ $labels.service }} fails the Core Web Vitals assessment on {{ $labels.vital }}"
           description: "Fewer than 75% of {{ $labels.service }} ({{ $labels.environment }}) page views rated good on {{ $labels.vital }} for over an hour."
@@ -188,7 +178,6 @@ groups:
         for: 15m
         labels:
           severity: info
-          metric_status: proposed
         annotations:
           summary: "{{ $labels.service }} is replacing {{ $labels.label }} values to bound cardinality"
           description: "{{ $labels.service }} ({{ $labels.environment }}) has recorded {{ $labels.label }} values as unknown for 15 minutes: register the page's route template with useRouteTemplate."

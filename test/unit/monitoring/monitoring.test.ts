@@ -1,9 +1,8 @@
-// monitoring/ against the registry and the Tier 1 proposal (the counterpart of platform-events'
-// TestDashboards_RegistryCompliance and rules_test.go): every metric the dashboard and the rules use is
-// registered or proposed, its label matchers stay inside the label vocabulary, rules that depend on a
-// proposed metric live in *.proposed groups and say so, every alert has a runbook, every proposed metric
-// is used, and the proposal's per-metric enums are the values the SDK's instrument port records.
-// metricslint's own verdict on the same files is `pnpm metrics:proposal` (needs Go).
+// monitoring/ against the registry (the counterpart of platform-events' TestDashboards_RegistryCompliance
+// and rules_test.go): every metric the dashboard and the rules use is registered, its label matchers stay
+// inside the label vocabulary, every alert has a runbook, every platform_web_* metric is used, and the
+// registry's per-metric enums are the values the SDK's instrument port records. metricslint's own
+// verdict on the same files is `pnpm metrics:tier1` (needs Go).
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,27 +19,16 @@ const registry = JSON.parse(read('packages/frontend-sdk/contracts/metric-registr
   labels: Record<string, Label>;
   metrics: (Metric & { tier: string })[];
 };
-const proposal = JSON.parse(read('monitoring/registry/platform-web.proposal.json')) as {
-  labels: Record<string, Label>;
-  metrics: Metric[];
-  amendments: { kind: string; metric?: string; label: string; add?: string[] }[];
-};
 
-const proposed = new Map(proposal.metrics.map((m) => [m.name, m]));
 const registered = new Map(registry.metrics.filter((m) => m.tier !== 'legacy').map((m) => [m.name, m]));
-const labelDef = (name: string): Label | undefined => proposal.labels[name] ?? registry.labels[name];
+const webMetrics = [...registered.keys()].filter((n) => n.startsWith('platform_web_'));
+const labelDef = (name: string): Label | undefined => registry.labels[name];
 
-/** The metric a series name belongs to (histogram series suffixes stripped), if registered or proposed. */
+/** The metric a series name belongs to (histogram series suffixes stripped), if registered. */
 function family(series: string): Metric | undefined {
   for (const name of [series, series.replace(/_(bucket|sum|count)$/, '')]) {
-    const m = proposed.get(name) ?? registered.get(name);
-    if (m) {
-      const amended = proposal.amendments.filter((a) => a.kind === 'label_values' && a.metric === m.name);
-      if (amended.length === 0) return m;
-      const label_values = { ...m.label_values };
-      for (const a of amended) label_values[a.label] = [...(label_values[a.label] ?? labelDef(a.label)?.values ?? []), ...a.add!];
-      return { ...m, label_values };
-    }
+    const m = registered.get(name);
+    if (m) return m;
   }
   return undefined;
 }
@@ -61,7 +49,7 @@ function problemsIn(expr: string, where: string): string[] {
   for (const ref of references(expr)) {
     const m = family(ref.series);
     if (!m) {
-      problems.push(`${where}: ${ref.series} is neither registered nor proposed`);
+      problems.push(`${where}: ${ref.series} is not registered`);
       continue;
     }
     const allowed = new Set([...registry.constLabels, ...m.labels, ...(ref.series.endsWith('_bucket') ? ['le'] : [])]);
@@ -96,7 +84,7 @@ function dashboardQueries(file: string): { where: string; expr: string }[] {
 }
 
 describe('dashboards', () => {
-  it.each(dashboards)('%s queries only registered or proposed metrics, with their own labels and values', (file) => {
+  it.each(dashboards)('%s queries only registered metrics, with their own labels and values', (file) => {
     const queries = dashboardQueries(file);
     expect(queries.length).toBeGreaterThan(0);
     expect(queries.flatMap((q) => problemsIn(q.expr, q.where))).toEqual([]);
@@ -104,28 +92,14 @@ describe('dashboards', () => {
 });
 
 describe('rules', () => {
-  // A recording rule from a .proposed group carries its inputs' status.
-  const proposedRecordings = new Set(groups.filter((g) => g.name.endsWith('.proposed.recording')).flatMap((g) => g.rules.map((r) => r.record).filter(Boolean)));
-  // An amended metric counts when the rule selects a value the amendment adds (page_route, mfe).
-  const amendedValues = (series: string) => proposal.amendments.filter((a) => a.kind === 'label_values' && a.metric === series).flatMap((a) => a.add!);
-  const dependsOnProposed = (r: Rule) =>
-    references(r.expr).some(
-      (ref) =>
-        proposed.has(ref.series.replace(/_(bucket|sum|count)$/, '')) ||
-        ref.matchers.some((m) => m.value.split('|').some((v) => amendedValues(ref.series).includes(v))),
-    ) ||
-    [...r.expr.matchAll(/\b([a-z_]+:[a-z0-9_:]+)/g)].some((m) => proposedRecordings.has(m[1]!));
-
-  it('query only registered or proposed metrics, with their own labels and values', () => {
+  it('query only registered metrics, with their own labels and values', () => {
     expect(groups.flatMap((g) => g.rules.flatMap((r) => problemsIn(r.expr, `${g.file} ${r.record ?? r.alert}`)))).toEqual([]);
   });
 
-  it('that depend on a proposed metric live in *.proposed groups, and those groups hold only such rules', () => {
+  it('are ratified: no *.proposed group and no metric_status label is left', () => {
     for (const g of groups) {
-      for (const r of g.rules) {
-        expect(dependsOnProposed(r), `${g.name} ${r.record ?? r.alert}`).toBe(g.name.includes('.proposed'));
-        if (r.alert && dependsOnProposed(r)) expect(r.labels?.metric_status, r.alert).toBe('proposed');
-      }
+      expect(g.name, g.name).not.toContain('.proposed');
+      for (const r of g.rules) expect(r.labels?.metric_status, r.alert ?? r.record).toBeUndefined();
     }
   });
 
@@ -143,11 +117,13 @@ describe('rules', () => {
   });
 });
 
-describe('the proposal', () => {
-  it('every proposed metric is on a dashboard and in a rule (its dependants)', () => {
+describe('the platform_web_* metrics', () => {
+  it('every one is approved, owned by this SDK, and is on a dashboard and in a rule (its dependants)', () => {
     const dashboardText = dashboards.map((f) => dashboardQueries(f).map((q) => q.expr).join('\n')).join('\n');
     const rulesText = groups.flatMap((g) => g.rules.map((r) => r.expr)).join('\n');
-    for (const name of proposed.keys()) {
+    expect(webMetrics).toHaveLength(9);
+    for (const name of webMetrics) {
+      expect(registered.get(name), name).toMatchObject({ status: 'approved', owner: 'platform-reactcommon' });
       expect(dashboardText, `${name} on a dashboard`).toMatch(new RegExp(`\\b${name}(_bucket|_count|_sum)?\\b`));
       expect(rulesText, `${name} in a rule`).toMatch(new RegExp(`\\b${name}(_bucket|_count|_sum)?\\b`));
     }
@@ -161,7 +137,7 @@ describe('the proposal', () => {
       const type = new RegExp(`\\b${field}\\??:\\s*([^;\\n]+)`).exec(body)?.[1] ?? '';
       return [...type.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]!);
     };
-    const enumOf = (metric: string, label: string) => proposed.get(metric)?.label_values?.[label] ?? labelDef(label)?.values;
+    const enumOf = (metric: string, label: string) => registered.get(metric)?.label_values?.[label] ?? labelDef(label)?.values;
     expect(union('httpClient', 'reason')).toEqual(enumOf('platform_web_http_client_failures_total', 'reason'));
     expect(union('httpClient', 'status_class')).toEqual(enumOf('platform_web_http_client_duration_seconds', 'status_class'));
     expect(union('httpClient', 'error_class')).toEqual(enumOf('platform_web_http_client_duration_seconds', 'error_class'));
@@ -170,15 +146,19 @@ describe('the proposal', () => {
     expect(union('remoteLoad', 'outcome')).toEqual(enumOf('platform_web_remote_load_seconds', 'outcome'));
     expect(union('remoteLoad', 'reason')).toEqual(enumOf('platform_web_remote_load_failures_total', 'reason'));
     expect(union('webError', 'source')).toEqual(enumOf('platform_web_errors_total', 'source'));
+    // httpStream: the SDK's outcomes map onto the two stream metrics (complete = success; aborted only fails).
+    const streamOutcomes = union('httpStream', 'outcome');
+    expect(streamOutcomes.filter((o) => o !== 'complete')).toEqual(['aborted', 'idle_timeout', 'network', 'limit']);
+    expect([...enumOf('platform_web_http_stream_failures_total', 'reason')!].sort()).toEqual(streamOutcomes.filter((o) => o !== 'complete').sort());
+    expect(enumOf('platform_web_http_stream_duration_seconds', 'outcome')).toEqual(['success', 'error']);
   });
 
-  it('new labels are not already in the registry, and every label a proposed metric uses is defined', () => {
-    for (const name of Object.keys(proposal.labels)) expect(registry.labels[name], name).toBeUndefined();
-    for (const m of proposal.metrics) for (const l of m.labels) expect(labelDef(l), `${m.name} ${l}`).toBeDefined();
+  it('every label a platform_web_* metric uses is defined', () => {
+    for (const name of webMetrics) for (const l of registered.get(name)!.labels) expect(labelDef(l), `${name} ${l}`).toBeDefined();
   });
 
   it('flags a metric outside the registry and a value outside a vocabulary (the checks above are not vacuous)', () => {
-    expect(problemsIn('rate(platform_web_page_views_total[5m])', 'x')).toEqual(['x: platform_web_page_views_total is neither registered nor proposed']);
+    expect(problemsIn('rate(platform_web_page_views_total[5m])', 'x')).toEqual(['x: platform_web_page_views_total is not registered']);
     expect(problemsIn('platform_web_errors_total{source="console"}', 'x')).toEqual(['x: platform_web_errors_total{source="console"} is outside source\'s vocabulary']);
     expect(problemsIn('platform_web_errors_total{route="/x"}', 'x')).toEqual(['x: platform_web_errors_total has no label route']);
   });

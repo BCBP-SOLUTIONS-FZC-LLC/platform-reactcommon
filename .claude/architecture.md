@@ -40,8 +40,8 @@ platform-reactcommon/
 │   │                                 scripts/ (prepare.mjs: content-hashed remote deploy version, deploy-web.sh)
 │   ├── fixtures/ · testenv/
 ├── docker/ + docker-compose.yml      the integrated stack (edge shim, envoy, floci, go-probe, otel, org-membership seed)
-├── monitoring/                       Tier 1 proposal (registry/), Grafana dashboard, Prometheus rules (all proposed)
-├── scripts/                          sync-contracts, sync-exports, sync-docs, api-report, metrics-parity, metrics-proposal,
+├── monitoring/                       Grafana dashboard, Prometheus rules (Tier 1 platform_web_*, approved)
+├── scripts/                          sync-contracts, sync-exports, sync-docs, api-report, metrics-parity, metrics-tier1,
 │                                     check-examples, check-publish; pure logic in scripts/lib (unit-tested)
 ├── docs/                             design/, architecture/ (+ mermaid/*.mmd), lld/, areas/, observability/,
 │                                     problem-details/, e2e/ (the integrated-deployment report)

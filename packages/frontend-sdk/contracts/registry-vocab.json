@@ -8,7 +8,9 @@
     "notifications",
     "documents",
     "bff",
-    "portal"
+    "portal",
+    "llm",
+    "commercial"
   ],
   "environments": [
     "local",

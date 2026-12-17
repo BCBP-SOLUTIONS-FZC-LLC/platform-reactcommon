@@ -45,8 +45,8 @@ test/                       ← All tests, not beside production code (as platfo
   fixtures/                 ← Shared fakes and helpers
   testenv/                  ← Loads .env; sets OBSERVABILITY_DOMAIN, ENVIRONMENT defaults
 examples/                   ← shell, remote-tenders, cloudfront, collector (built and checked in CI; not deployed)
-scripts/                    ← exports, contracts, docs, API reports, metrics parity and proposal, example checks
-monitoring/                 ← Grafana dashboard, Prometheus rules (+ promtool tests), the Tier 1 registry proposal
+scripts/                    ← exports, contracts, docs, API reports, metrics parity and Tier 1 checks, example checks
+monitoring/                 ← Grafana dashboard, Prometheus rules (+ promtool tests)
 docker-compose.yml          ← The production-like stack for test/stack (start with `pnpm run stack-up`, not `docker compose up`)
 docker/                     ← Its configs: edge shim, Envoy, floci deploy, go-probe, org-membership seed, Collector
 .githooks/pre-commit        ← Local commit gates (`pnpm run install-hooks`)
@@ -77,7 +77,7 @@ Adding an export to an existing subpath is steps 2, 4 and 5.
 
 ### Adding a metric
 
-- **The SDK's own metrics (Tier 1)** are recorded through the instrument port (`src/internal/instruments.ts`): `/http`, `/mfe` and `/react` never import metric names. The real implementation is a no-op until governance ratifies the names (design doc step 15). Add a method to `PlatformInstruments`, never a direct meter call.
+- **The SDK's own metrics (Tier 1)** are recorded through the instrument port (`src/internal/instruments.ts`): `/http`, `/mfe` and `/react` never import metric names. The real implementation (`platformInstruments()` in `src/metrics/metrics.ts`, installed by `initializeMetrics`) records the ratified `platform_web_*` names; a new metric is a registry change first (platform-gincommon), then a method here. Add a method to `PlatformInstruments`, never a direct meter call.
 - **A remote's metrics (Tiers 2 and 3)** go through `getDomainMeter` / `getServiceMeter`, which apply gincommon's naming and label rules. A change to those rules must keep `pnpm metrics:parity` green: it checks the SDK against gincommon's `metricslint`.
 - Keep label values bounded: labels known to be unbounded (ids, raw paths) are refused with `InvalidMetricError`, and the exporter caps the values per label.
 

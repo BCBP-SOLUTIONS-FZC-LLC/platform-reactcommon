@@ -143,15 +143,15 @@ jobs:
           PLATFORM_ROOT: ${{ github.workspace }}
         run: pnpm metrics:parity
 
-      # The Tier 1 registry proposal (monitoring/registry/platform-web.proposal.json), merged into the
-      # pinned gincommon registry, passes metricslint registry / check -strict, and monitoring/ only
-      # references registered or proposed metrics (metricslint refs).
-      - name: Tier 1 registry proposal (metricslint)
+      # The SDK's Tier 1 platform_web_* metrics are approved in the pinned gincommon registry: a sample
+      # scrape of each passes metricslint check -strict, and monitoring/ only references registered
+      # metrics (metricslint refs).
+      - name: Tier 1 metrics (metricslint)
         working-directory: react/platform-reactcommon
         env:
           PLATFORM_ROOT: ${{ github.workspace }}
         run: |
-          if ! pnpm metrics:proposal; then
-            echo "::error file=monitoring/registry/platform-web.proposal.json,title=Registry proposal::The Tier 1 proposal or monitoring/ fails gincommon's metricslint — run 'pnpm metrics:proposal' locally."
+          if ! pnpm metrics:tier1; then
+            echo "::error title=Tier 1 metrics::The platform_web_* entries in the pinned registry, or monitoring/, fail gincommon's metricslint — run 'pnpm metrics:tier1' locally."
             exit 1
           fi

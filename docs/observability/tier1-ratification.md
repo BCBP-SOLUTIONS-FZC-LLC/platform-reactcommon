@@ -1,13 +1,12 @@
 # Tier 1 browser metrics: submission for ratification
 
-**To:** observability governance · **From:** platform-reactcommon (`@bcbp-solutions-fzc-llc/frontend-sdk`) · **Status:** submitted, awaiting ratification · **Standard:** Enterprise Platform Observability Standard, Registry Ratification Requirement
+**To:** observability governance · **From:** platform-reactcommon (`@bcbp-solutions-fzc-llc/frontend-sdk`) · **Status:** ratified (platform-gincommon v2.12.0, 2026-12-18); this page is kept as the record of the submission · **Standard:** Enterprise Platform Observability Standard, Registry Ratification Requirement
 
-The web shells and their micro-frontends have no platform metrics today. This submission proposes nine `platform_web_*` metrics, four labels, two bucket presets and two amendments to existing entries. Each entry gives the semantic definition, the required labels, the allowed label values and the aggregation expectations. It also lists the dashboards, alerts, recording rules and SLOs that depend on each metric, and what each metric depends on. Nothing is emitted until you ratify it: the SDK records these through an internal instrument port that is a no-op, and every rule that depends on them carries `metric_status: proposed`.
+The web shells and their micro-frontends have no platform metrics today. This submission proposes nine `platform_web_*` metrics, four labels, two bucket presets and two amendments to existing entries. Each entry gives the semantic definition, the required labels, the allowed label values and the aggregation expectations. It also lists the dashboards, alerts, recording rules and SLOs that depend on each metric, and what each metric depends on. The entries were ratified and merged into platform-gincommon's registry (v2.12.0, PRs #89 and #90), `platform-fastapicommon` re-vendored them (#110), and the SDK now records them through its instrument port (§4). The text below is the submission as it was made.
 
 | What | Where |
 |---|---|
-| The registry entries (gincommon's `registry.json` schema; merged as-is once ratified) | [`monitoring/registry/platform-web.proposal.json`](../../monitoring/registry/platform-web.proposal.json) |
-| The same entries, readable: one section per metric | [`tier1-proposal.md`](tier1-proposal.md) (generated) |
+| The registry entries, one section per metric | [`metric-registry.md`](metric-registry.md) (generated; source: platform-gincommon `registry.json`) |
 | Dashboard | [`monitoring/grafana/platform-web.json`](../../monitoring/grafana/platform-web.json) |
 | Recording rules, alerts, SLOs | [`monitoring/prometheus/platform-web.rules.yml`](../../monitoring/prometheus/platform-web.rules.yml), unit-tested in `platform-web.rules.test.yml` |
 | Runbooks | [`runbooks.md`](runbooks.md) |
@@ -26,7 +25,7 @@ The submission is checked with the same tools governance uses, and in CI:
 | Rule syntax and alert unit tests (8 scenarios, including no-alert cases) | `promtool check rules`, `promtool test rules` | ✅ |
 | Dashboard PromQL syntax | `promtool` (platform-events' `dashboard-promql.sh`) | ✅ |
 
-Run locally: `pnpm metrics:proposal` (Go and the gincommon checkout), `pnpm test`, `pnpm run rules-check`, `pnpm run dashboards-check` (Docker). `pnpm metrics:proposal --emit registry.json` writes the candidate `registry.json` for the registry PR.
+Run locally: `pnpm metrics:tier1` (Go and the gincommon checkout; it now judges the ratified entries of the pinned registry the same way), `pnpm test`, `pnpm run rules-check`, `pnpm run dashboards-check` (Docker).
 
 ## 2. Decisions requested
 
@@ -89,11 +88,15 @@ HPA references: none. The web tier is static content on S3 and CloudFront, with 
 
 ## 4. After ratification
 
-1. Registry PR in platform-gincommon with the candidate entries (`pnpm metrics:proposal --emit`), `status` set to `approved`; then re-vendor into platform-fastapicommon.
-2. Here: `pnpm contracts:sync --update-pins`, which moves the entries into [`metric-registry.md`](metric-registry.md).
-3. SDK: bind the instrument port in `/metrics`, implement `startWebVitals()` with `web-vitals`, and add the metrics flush on page hide (§3), each with real-browser tests.
-4. Collector: add the four labels to the allowlists.
-5. Rules: move the rules from `platform_web.proposed.*` into `platform_web.recording` / `platform_web.alerts`, and drop `metric_status: proposed`. `test/unit/monitoring` enforces the split, so the move fails CI until the registry shows the metrics as approved.
+Done:
+
+1. Registry PR in platform-gincommon (#89), `status: approved`, released as v2.12.0 (#90); `platform-fastapicommon` re-vendored it (#110).
+2. Here: `pnpm contracts:sync` moved the pin; the entries are in [`metric-registry.md`](metric-registry.md) and the generated `contracts/`.
+3. SDK: `initializeMetrics` installs the instrument port (`httpClient`, `httpStream`, `remoteLoad`, `webError`) bound to the ratified names; `startWebVitals()` reports the Core Web Vitals with `web-vitals`; the page-hide flush was already in place. Unit tests record each metric through an in-memory exporter (`test/unit/metrics/platform-instruments.test.ts`).
+4. Collector: the gateway allowlists the nine names and the registry's labels and domains (`examples/collector/gateway.yaml`, checked by `examples/collector/test`). A deployed Collector's allowlist needs the same two stream names.
+5. Rules: moved from `platform_web.proposed.*` into `platform_web.recording` / `platform_web.alerts`, `metric_status: proposed` dropped; `test/unit/monitoring` now fails if a `*.proposed` group or the label comes back.
+
+Open: a real-browser test of emission through the Collector (`test/browser`), and the OTLP → Prometheus name translation check (LLD §15).
 
 ## 5. Interim visibility: logs and traces
 
