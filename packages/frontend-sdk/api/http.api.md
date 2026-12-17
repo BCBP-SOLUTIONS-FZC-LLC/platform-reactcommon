@@ -92,6 +92,19 @@ export const FORBIDDEN_REQUEST_HEADERS: readonly ["x-user-id", "x-tenant-id", "x
 export function isOnline(): boolean;
 
 // @public
+export interface JsonFrame<T = unknown> {
+    // (undocumented)
+    readonly data: T;
+    // (undocumented)
+    readonly event: string;
+    // (undocumented)
+    readonly id: string | undefined;
+}
+
+// @public
+export function jsonFrames<T = unknown>(frames: AsyncIterable<StreamFrame>): AsyncGenerator<JsonFrame<T>, void, undefined>;
+
+// @public
 export function openEventStream(o: EventStreamOptions): EventStream;
 
 // @public (undocumented)

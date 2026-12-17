@@ -62,6 +62,8 @@ export interface PlatformRuntime {
   tokenSource: unknown;
   /** Run synchronously before the SDK reloads the page (internal/reload.ts): a chunk error, an app update. */
   beforeReload: Set<() => void>;
+  /** Ends every open ApiClient.stream (/http registers; /auth calls them when the user is forgotten: sign-out, workspace switch). */
+  openStreams: Set<() => void>;
   /** The shell's IdentityProvider once initializeAuth has run (/auth owns the type). */
   identityProvider: unknown;
   /** The validated remote manifest (/mfe owns its type). */
@@ -122,6 +124,7 @@ function createRuntime(): PlatformRuntime {
     flagProvider: undefined,
     navigator: undefined,
     beforeReload: new Set(),
+    openStreams: new Set(),
     i18n: undefined,
     tokenSource: undefined,
     identityProvider: undefined,

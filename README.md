@@ -303,7 +303,7 @@ A remote's code that also runs inside a shell never initializes anything; it rea
 Use `useApi` / `useApiClient` (React) or `createApiClient({ mfe })`. Always use templates plus `params` and `query`; never build URLs (the `api-route-template` lint rule).
 - **`POST`:** each one carries an `Idempotency-Key`. `PUT`, `PATCH` and `DELETE` send one only when you pass `idempotencyKey`. Opt into retries for a non-idempotent call with `retry: { unsafe: true }` only when the server honours the key.
 - **Large responses:** pass `dedupe: false` to opt out of GET de-duplication.
-- **Streamed responses** (an AI draft, a long answer: `text/event-stream` on a POST): `api.stream('POST', '/v1/sections/drafts', { body, signal })` resolves when 2xx headers arrive, then `for await (const f of stream)` yields `{ event, data, id }`. Before the first byte it is `post()` (token, one 401 refresh, problems); after it there is **no retry and no total deadline**, only `idleTimeoutMs` (default 45 s; any chunk, a heartbeat comment included, resets it). A drop throws `NetworkError`, silence `TimeoutError`; `close()` or an abort ends the loop without throwing, so check `signal.aborted`. An `error` frame is data: `parseProblemBody(f.data)`. Replaying is yours to decide (pass the same `idempotencyKey`). Test with `mockSse([...])`.
+- **Streamed responses** (an AI draft, a long answer: `text/event-stream` on a POST): `api.stream('POST', '/v1/sections/drafts', { body, signal })` resolves when 2xx headers arrive, then `for await (const f of stream)` yields `{ event, data, id }`. Before the first byte it is `post()` (token, one 401 refresh, problems); after it there is **no retry and no total deadline**, only `idleTimeoutMs` (default 45 s; any chunk, a heartbeat comment included, resets it). A drop throws `NetworkError`, silence `TimeoutError`; `close()` or an abort ends the loop without throwing, so check `signal.aborted`. An `error` frame is data: `parseProblemBody(f.data)`. `close()` or your own abort ends the loop quietly, so treat the stream as finished only when R&G's terminal `verdict` frame arrived; a sign-out or workspace switch throws `AbortedError` instead. `jsonFrames<T>(stream)` parses each frame's `data`. Replaying is yours to decide (pass the same `idempotencyKey`). Test with `mockSse([...])`.
 
 ### 6. Custom metrics
 
@@ -672,7 +672,7 @@ test/
 
 ### Coverage
 
-`Validate / Test` fails below **98%** statement coverage of `packages/*/src` (`.github/scripts/coverage-gate.sh`), as platform-gincommon. It's 98.6% today (1747 tests in 64 files). Don't lower the threshold.
+`Validate / Test` fails below **98%** statement coverage of `packages/*/src` (`.github/scripts/coverage-gate.sh`), as platform-gincommon. It's 98.6% today (1756 tests in 64 files). Don't lower the threshold.
 
 ---
 

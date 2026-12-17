@@ -65,3 +65,28 @@ export class SseParser {
     } else if (name === 'id' && !value.includes('\0')) this.id = value;
   }
 }
+
+/** A frame whose `data` is parsed JSON. */
+export interface JsonFrame<T = unknown> {
+  readonly event: string;
+  readonly data: T;
+  readonly id: string | undefined;
+}
+
+/**
+ * The frames of a stream with `data` parsed as JSON, for `for await (const f of jsonFrames<Draft>(stream))`. The type
+ * parameter is a promise, not a check: validate what matters. A frame that is not JSON throws a TypeError that does
+ * not quote the frame (draft text and problem bodies stay out of logs and error reports). An `error` frame is JSON
+ * too: handle it by its `event` (parseProblemBody takes the text, so read it from the raw frame when you need a ProblemError).
+ */
+export async function* jsonFrames<T = unknown>(frames: AsyncIterable<StreamFrame>): AsyncGenerator<JsonFrame<T>, void, undefined> {
+  for await (const f of frames) {
+    let data: T;
+    try {
+      data = JSON.parse(f.data) as T;
+    } catch {
+      throw new TypeError(`stream frame '${f.event}' is not JSON`);
+    }
+    yield { event: f.event, data, id: f.id };
+  }
+}

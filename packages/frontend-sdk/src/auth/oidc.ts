@@ -163,6 +163,8 @@ function forgetUser(): void {
   rt.readOnlyDenied = false;
   swapFlagProvider(undefined); // as setFlagProvider does: the subscription stopped, 'flags' emitted
   for (const topic of ['authz', 'read-only'] as const) emitRuntime(topic);
+  // An open response stream (an AI draft) belongs to the user who asked for it: it ends with AbortedError.
+  for (const end of [...rt.openStreams]) end();
 }
 
 function store(area: 'local' | 'session'): Storage | undefined {

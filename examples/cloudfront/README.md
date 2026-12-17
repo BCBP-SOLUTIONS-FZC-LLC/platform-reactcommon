@@ -24,6 +24,19 @@ platform's infrastructure repository owns the distribution; it takes these files
 | `/assets/*` | S3 | CachingOptimized, immutable | — | security headers | Content-hashed |
 | `Default (*)` | S3 | `no-cache` | — | security headers | `spa-rewrite.js` on viewer request (a dot alone does not make a file: only a static-asset extension skips the rewrite). **No** custom 403/404 → `index.html` error responses: they would turn `/api/*` 404s into HTML |
 
+### Streaming responses on `/api/*` (`ApiClient.stream`)
+
+R&G's answer and draft routes (`POST /api/v1/answers`, `/sections/drafts`, `/artefacts/{id}/sections/{ref}/regenerate`) answer `text/event-stream` and can stay open for minutes, with only a `: heartbeat` comment every 15 s while a stage works. Nothing in this repository exercises the real path, so **these are requirements to verify in each environment, not facts about it**:
+
+| Hop | Requirement |
+|---|---|
+| CloudFront `/api/*` | `CachingDisabled` (as above), so no compression or caching touches the body; no Lambda@Edge or function that reads the response body. Origin response timeout above the 15 s heartbeat gap (the timeout is per packet, not for the whole response) |
+| WAF | Do not inspect or buffer response bodies; a request body limit that fits the longest `user_prompt` and `review_context` |
+| Gateway (Envoy) | No route `timeout` that cuts a stream (use `timeout: 0s` on these routes with an `idle_timeout` above 45 s, the SDK's own idle limit); no response buffering or compression filter on `text/event-stream`; `ext_authz` and `jwt_authn` run before the first byte, as for any route |
+| Service | `Cache-Control: no-cache`, `X-Accel-Buffering: no`, a heartbeat comment at least every 15 s (R&G does all three) |
+
+Check a deployment with `curl -N -H 'accept: text/event-stream' -H "authorization: Bearer …" -d '{…}' …/api/v1/answers`: frames must print as they are produced, not at the end. The SDK ends a stream after 45 s with no bytes (`idleTimeoutMs`), so a hop that holds back the heartbeats shows up as a `TimeoutError` in the browser.
+
 ## Deploy order
 
 1. Upload each remote to `/remotes/<name>/<version>/` (the `examples/remote-tenders/dist` contents). Never

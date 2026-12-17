@@ -617,7 +617,7 @@ the wait for headers only. A non-2xx is a `ProblemError`; a 2xx that is not `tex
 byte there is **no retry and no total deadline**: the caller owns replay (pass the same `idempotencyKey` and R&G answers from the stored
 artefact). The body is parsed per the WHATWG SSE rules (comments are never delivered; `retry:` is ignored; text is decoded across
 chunk boundaries); `idleTimeoutMs` ends it with `TimeoutError`, a drop with `NetworkError`, a frame over 1 MiB or a stream over
-16 MiB with the synthetic 502. `close()` or an abort of `signal` ends the iterator **without throwing** (check `signal.aborted`).
+16 MiB with the synthetic 502. `close()` or an abort of `signal` ends the iterator **without throwing** (check `signal.aborted`); a sign-out or workspace switch ends it with `AbortedError` (`PlatformRuntime.openStreams`, called by `/auth` when it forgets the user). A stream nobody iterates is ended by the idle timeout. `jsonFrames<T>(stream)` parses `data` as JSON.
 An `error` frame is data: `parseProblemBody(frame.data)` (`/problem`) gives the `ProblemError`. `dedupe` does not apply, and the
 request body, frame data and token are never logged or put on a span. The status is recorded at the first byte as for any call;
 the end adds the internal `httpStream` instrument (`outcome`: `complete`, `aborted`, `idle_timeout`, `network`, `limit`), which `/metrics`

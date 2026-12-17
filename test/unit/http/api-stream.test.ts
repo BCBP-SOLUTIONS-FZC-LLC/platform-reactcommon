@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RuntimeConfigSchema, setRuntimeConfig } from '../../../packages/frontend-sdk/src/config/index.ts';
 import { initializeCore } from '../../../packages/frontend-sdk/src/core/index.ts';
 import { createApiClient, setTokenSource, type StreamFrame, type TokenSource } from '../../../packages/frontend-sdk/src/http/index.ts';
-import { SseParser } from '../../../packages/frontend-sdk/src/http/sse.ts';
+import { SseParser, jsonFrames } from '../../../packages/frontend-sdk/src/http/sse.ts';
 import { getRuntime, resetRuntimeForTests } from '../../../packages/frontend-sdk/src/internal/runtime.ts';
 import { NetworkError, ProblemError, TimeoutError, parseProblemBody } from '../../../packages/frontend-sdk/src/problem/index.ts';
 import { mockSse } from '../../../packages/frontend-sdk/src/testing/index.ts';
@@ -330,6 +330,72 @@ describe('stream(): after the first byte', () => {
     const b = await createApiClient().stream('POST', '/v1/answers', { idleTimeoutMs: 20 });
     await expect(collect(b)).rejects.toBeInstanceOf(TimeoutError);
     expect(httpStream.mock.calls.map((c) => (c[1] as { outcome: string }).outcome)).toEqual(['aborted', 'idle_timeout']);
+  });
+});
+
+describe('stream(): more bounds and options', () => {
+  it('ends a stream over 16 MiB with a 502 problem, whatever the frame sizes', async () => {
+    const enc = new TextEncoder();
+    const frame = enc.encode(`data: ${'y'.repeat(900_000)}\n\n`); // under the frame bound
+    handler = () =>
+      new Response(new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(frame) }, { highWaterMark: 0 }), {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    let seen = 0;
+    const e = await (async () => {
+      for await (const _ of await createApiClient().stream('POST', '/v1/answers')) seen++;
+    })().catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ProblemError);
+    expect((e as ProblemError).status).toBe(502);
+    expect(seen).toBeGreaterThan(10);
+    expect(seen).toBeLessThanOrEqual(19);
+  });
+
+  it('an anonymous client sends no token on a stream, even when asked', async () => {
+    handler = () => mockSse([]);
+    setTokenSource({ getAccessToken: async () => 'tok', refresh: async () => false, onUnauthorized: () => {} });
+    await createApiClient({ auth: false }).stream('POST', '/v1/answers', { auth: true });
+    expect(calls[0]!.init.headers.has('authorization')).toBe(false);
+  });
+
+  it('retries a GET stream before the first byte by default, not after', async () => {
+    let n = 0;
+    handler = () => (n++ === 0 ? new Response(null, { status: 503 }) : mockSse([{ data: 'a' }], { dropAfter: 1 }));
+    const s = await createApiClient().stream('GET', '/v1/feed');
+    expect(calls).toHaveLength(2);
+    await expect(collect(s)).rejects.toBeInstanceOf(NetworkError);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('reads the wire format R&G writes: named events, a heartbeat comment, a terminal verdict', async () => {
+    const text =
+      'event: draft\ndata: {"delta":"The access route ","citation_refs":["c-07"]}\n\n: heartbeat\n\n' +
+      'event: verdict\ndata: {"artefact_id":"a1","evidence_tier":"PARTIAL"}\n\n';
+    handler = () => new Response(text, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' } });
+    const frames: { event: string; data: unknown }[] = [];
+    for await (const f of jsonFrames<unknown>(await createApiClient().stream('POST', '/v1/sections/drafts', { body: {} }))) frames.push({ event: f.event, data: f.data });
+    expect(frames.map((f) => f.event)).toEqual(['draft', 'verdict']);
+    expect(frames[1]!.data).toMatchObject({ evidence_tier: 'PARTIAL' });
+  });
+
+  it('jsonFrames throws a TypeError that does not quote the frame', async () => {
+    handler = () => mockSse([{ event: 'draft', data: 'secret draft text' }]);
+    const e = await collect(jsonFrames(await createApiClient().stream('POST', '/v1/answers'))).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(TypeError);
+    expect(String((e as Error).message)).not.toMatch(/secret/);
+  });
+});
+
+describe('stream(): sign-out', () => {
+  it('ends an open stream with AbortedError when the user is forgotten, and a close() ends quietly', async () => {
+    const m = manual();
+    handler = () => m.response();
+    const s = await createApiClient().stream('POST', '/v1/answers');
+    const pending = s[Symbol.asyncIterator]().next();
+    for (const end of [...getRuntime().openStreams]) end(); // what auth's forgetUser does
+    await expect(pending).rejects.toMatchObject({ name: 'AbortedError' });
+    expect(getRuntime().openStreams.size).toBe(0);
   });
 });
 

@@ -539,13 +539,15 @@ function openStream(call: Call, res: Response, started: number): ApiStream {
   let idle = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let used = false;
+  let revoked = false;
 
-  const stopped = () => closed || idle || call.o.signal?.aborted === true;
+  const stopped = () => closed || idle || revoked || call.o.signal?.aborted === true;
   const cancel = () => void reader?.cancel().catch(() => {});
   const finish = (o: StreamOutcome, error?: unknown) => {
     if (outcome) return;
     outcome = o;
     clearTimeout(timer);
+    getRuntime().openStreams.delete(revoke);
     call.o.signal?.removeEventListener('abort', onCallerAbort);
     call.release?.();
     if (error !== undefined) call.span.recordError(error as Error);
@@ -569,6 +571,14 @@ function openStream(call: Call, res: Response, started: number): ApiStream {
     abortAll();
     finish('aborted'); // also when the stream was never iterated
   };
+  // The user signed out or switched workspace: the stream is not theirs any more. The iterator throws AbortedError
+  // (unlike close() or the caller's own abort, which end it quietly), so a cut-off draft is never read as finished.
+  const revoke = () => {
+    revoked = true;
+    abortAll();
+    finish('aborted');
+  };
+  getRuntime().openStreams.add(revoke);
   call.o.signal?.addEventListener('abort', onCallerAbort, { once: true });
   if (call.o.signal?.aborted) onCallerAbort();
   // A stream nobody iterates or closes would hold its connection and span for ever: until iteration starts (it
@@ -629,6 +639,7 @@ function openStream(call: Call, res: Response, started: number): ApiStream {
         throw e;
       }
       finish('aborted');
+      if (revoked && !closed && !call.o.signal?.aborted) throw new AbortedError();
     } catch (e) {
       if (e instanceof NetworkError) {
         finish('network', e);

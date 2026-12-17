@@ -19,6 +19,7 @@ export {
   type TokenSource,
 } from './client.ts';
 export { isOnline, subscribeOnline } from '../internal/online.ts';
+export { jsonFrames, type JsonFrame } from './sse.ts';
 export {
   openEventStream,
   type EventStream,
