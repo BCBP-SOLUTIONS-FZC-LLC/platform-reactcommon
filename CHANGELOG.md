@@ -21,6 +21,7 @@ How this file is organised:
 ### Changed (2026-12-18 — the Tier 1 proposal is retired)
 
 - `monitoring/registry/platform-web.proposal.json`, its generated `docs/observability/tier1-proposal.md`, `scripts/lib/proposal.ts` and `pnpm metrics:proposal` are removed; `pnpm metrics:tier1` judges the approved entries of the pinned registry instead (`registry`, `check -strict` on a sample scrape with no proposed-owner allowance, `refs` on `monitoring/`).
+- `/core`: `DOMAINS` and `Domain` gain `llm` and `commercial` (the registry's domains since gincommon v2.4.0 and v2.7.0); `api/core.api.md` updated.
 - Contracts re-synced against platform-gincommon v2.12.0 (`contracts/` and `src/internal/generated/`; the other pins unchanged except platform-fastapicommon, now at its v2.12.0 vendoring).
 - Rules: `platform_web.proposed.*` groups are now `platform_web.recording` / `platform_web.alerts`, `metric_status: proposed` is dropped; `test/unit/monitoring` fails if either comes back. The runbooks and the dashboard no longer say "proposed".
 - Reference Collector: the gateway allowlists the nine ratified names (including the two stream ones) and the ten registry domains (`llm`, `commercial` added); `examples/collector/test` reads them from the registry. A deployed Collector's allowlist needs the same entries.
