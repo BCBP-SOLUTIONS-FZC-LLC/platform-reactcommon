@@ -8,7 +8,7 @@ The platform's shared **frontend SDK for React micro-frontends**: the browser-si
 It is also the browser's side of IAM: Keycloak sign-in with tokens kept in memory only, workspace (realm) choice, session restore, step-up MFA.
 
 **Repository:** `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon`
-**Packages:** `@bcbp-solutions-fzc-llc/frontend-sdk` · `@bcbp-solutions-fzc-llc/webpack-preset` · `@bcbp-solutions-fzc-llc/eslint-plugin`. pnpm monorepo, Node ≥ 22, TypeScript 6, ESM only, React 19. One version for all three (`1.0.0-alpha.N` until the first environment); the latest release is **`v1.0.0-alpha.10`** (2026-11-25; `alpha.1` was the first, 2026-11-03), on GitHub Packages; see [CHANGELOG.md](CHANGELOG.md). **Never deployed**: consumers install the packages; `examples/` holds a reference shell and remote that are built and checked in CI, never run in production.
+**Packages:** `@bcbp-solutions-fzc-llc/frontend-sdk` · `@bcbp-solutions-fzc-llc/webpack-preset` · `@bcbp-solutions-fzc-llc/eslint-plugin`. pnpm monorepo, Node ≥ 22, TypeScript 6, ESM only, React 19. One version for all three (`1.0.0-alpha.N` until the first environment); the latest release is **`v1.0.0-alpha.11`** (2026-12-04; `alpha.1` was the first, 2026-11-03), on GitHub Packages; see [CHANGELOG.md](CHANGELOG.md). **Never deployed**: consumers install the packages; `examples/` holds a reference shell and remote that are built and checked in CI, never run in production.
 **Design:**
 - **Decisions:** [`docs/design/frontend-sdk-design.md`](docs/design/frontend-sdk-design.md) is the decision record, including the public API per subpath.
 - **Implementation:** [ARCHITECTURE.md](ARCHITECTURE.md) and the [LLD](docs/lld/platform-reactcommon-lld.md) describe what's built.
@@ -64,7 +64,7 @@ The 17 subpaths fall into seven functional areas, each with its own page in [`do
 |---|---|
 | `/core` | `initializeCore`, `getIdentity`, `setConsentProvider`, `hasConsent`, `getSessionId`, `newRequestId`, `sanitizeString`, `sanitizeFields`, `isSensitiveKey`, `DOMAINS`, `ENVIRONMENTS` |
 | `/config` | `loadRuntimeConfig`, `setRuntimeConfig`, `getConfig`, `tryGetConfig`, `RuntimeConfigSchema`, `RuntimeConfigError` |
-| `/problem` | `ProblemError`, `isProblemError`, `parseProblemResponse`, `PlatformProblemTypes`, `defineProblemType`, `typeForStatus`, `toFieldErrorMap`, `gatewayDenyCode`, `TimeoutError`, `NetworkError`, `AbortedError` |
+| `/problem` | `ProblemError`, `isProblemError`, `parseProblemResponse`, `parseProblemBody`, `PlatformProblemTypes`, `defineProblemType`, `typeForStatus`, `toFieldErrorMap`, `gatewayDenyCode`, `TimeoutError`, `NetworkError`, `AbortedError` |
 
 ### Observability — `/tracing`, `/logging`, `/metrics`
 
@@ -78,7 +78,7 @@ The 17 subpaths fall into seven functional areas, each with its own page in [`do
 
 | Subpath | Main exports |
 |---|---|
-| `/http` | `createApiClient({ baseUrl, mfe, auth: false })` → `get` / `post` / `put` / `patch` / `delete`, `openEventStream` (ticketed SSE), `setTokenSource`, `isOnline`, `subscribeOnline`, `FORBIDDEN_REQUEST_HEADERS` |
+| `/http` | `createApiClient({ baseUrl, mfe, auth: false })` → `get` / `post` / `put` / `patch` / `delete`, `stream` (a POST or GET whose `text/event-stream` body is read frame by frame), `openEventStream` (ticketed SSE), `setTokenSource`, `isOnline`, `subscribeOnline`, `FORBIDDEN_REQUEST_HEADERS` |
 
 ### Identity & access — `/auth`, `/authz`, `/storage`
 
@@ -109,7 +109,7 @@ The 17 subpaths fall into seven functional areas, each with its own page in [`do
 | Subpath / package | Main exports |
 |---|---|
 | `/react` | `PlatformProvider`, `useSession`, `useCurrentUser`, `useWorkspace`, `useIsOperator`, `useSessionContext`, `useApi`, `useApiClient`, `useT`, `useLocale`, `useFeatureFlag`, `useHasPermission`, `Can`, `useStepUp`, `useReadOnly`, `useRouteTemplate`, `useBeforeAuthRedirect`, `useOnlineStatus`, `useAppUpdate`, `useSwitchWorkspace`, `useSignOut`, `useRefreshSessionContext`, `Writable`, `MFEErrorBoundary`, `RemoteBoundary`, `installGlobalErrorHandlers` |
-| `/testing` (dev only) | `createTestPlatform`, `mockApi`, `mockProblem`, `renderMetricInventory` |
+| `/testing` (dev only) | `createTestPlatform`, `mockApi`, `mockProblem`, `mockSse`, `renderMetricInventory` |
 | `@bcbp-solutions-fzc-llc/eslint-plugin` | `configs.recommended`; rules `no-sdk-root-import`, `no-sdk-deep-import`, `no-identity-headers`, `no-raw-storage`, `no-unsafe-html`, `no-runtime-css-in-js`, `api-route-template` |
 
 ---
@@ -303,6 +303,7 @@ A remote's code that also runs inside a shell never initializes anything; it rea
 Use `useApi` / `useApiClient` (React) or `createApiClient({ mfe })`. Always use templates plus `params` and `query`; never build URLs (the `api-route-template` lint rule).
 - **`POST`:** each one carries an `Idempotency-Key`. `PUT`, `PATCH` and `DELETE` send one only when you pass `idempotencyKey`. Opt into retries for a non-idempotent call with `retry: { unsafe: true }` only when the server honours the key.
 - **Large responses:** pass `dedupe: false` to opt out of GET de-duplication.
+- **Streamed responses** (an AI draft, a long answer: `text/event-stream` on a POST): `api.stream('POST', '/v1/sections/drafts', { body, signal })` resolves when 2xx headers arrive, then `for await (const f of stream)` yields `{ event, data, id }`. Before the first byte it is `post()` (token, one 401 refresh, problems); after it there is **no retry and no total deadline**, only `idleTimeoutMs` (default 45 s; any chunk, a heartbeat comment included, resets it). A drop throws `NetworkError`, silence `TimeoutError`; `close()` or an abort ends the loop without throwing, so check `signal.aborted`. An `error` frame is data: `parseProblemBody(f.data)`. `close()` or your own abort ends the loop quietly, so treat the stream as finished only when R&G's terminal `verdict` frame arrived; a sign-out or workspace switch throws `AbortedError` instead. `jsonFrames<T>(stream)` parses each frame's `data`. Replaying is yours to decide (pass the same `idempotencyKey`). Test with `mockSse([...])`.
 
 ### 6. Custom metrics
 
@@ -388,6 +389,10 @@ During `1.0.0-alpha.N`, a breaking change bumps `N`. Each one is listed in [CHAN
 **`alpha.8` → `alpha.9`**: no breaking changes. The SDK probes a saved paid realm on Keycloak before redirecting to it (CSP `connect-src` already allows the IdP); a shell may pass `signInAgain({ prompt })`.
 
 **`alpha.9` → `alpha.10`**: no breaking changes. A shell may provide `refreshContext` on its `PlatformProvider` value (remotes' `useRefreshSessionContext()` resolves `false` without it) and should route `navigate()` by the path, not by `appId`; remotes may use `<Writable>` inside `<Can>`. The shell upgrades first.
+
+**`alpha.10` → `alpha.11`**: no breaking changes for a tenant deployment. The new `runtime.json` keys (`auth.operatorRealm`, `operatorClientId`, `operatorMfaFreshnessSeconds`) are refused by an older SDK, so the shell upgrades first, then remotes; `auth`, `remotes` and `appUpdate` become optional for a host page that does not use them. New for remotes: `openEventStream`, `createApiClient({ auth: false })`, `ProblemError.retryAfterSeconds`, `useIsOperator()`.
+
+**`alpha.11` → next (`[Unreleased]`)**: no breaking changes. `ApiClient.stream()` is new (a remote that fakes `ApiClient` by hand needs a `stream` member), so the shell upgrades first and a remote that calls it requires the SDK it was built against.
 
 `1.0.0` is cut with the first environment, and SemVer is strict from then on.
 
@@ -667,7 +672,7 @@ test/
 
 ### Coverage
 
-`Validate / Test` fails below **98%** statement coverage of `packages/*/src` (`.github/scripts/coverage-gate.sh`), as platform-gincommon. It's 98.6% today (1662 tests in 60 files). Don't lower the threshold.
+`Validate / Test` fails below **98%** statement coverage of `packages/*/src` (`.github/scripts/coverage-gate.sh`), as platform-gincommon. It's 98.6% today (1756 tests in 64 files). Don't lower the threshold.
 
 ---
 
@@ -794,7 +799,7 @@ SemVer over the public API ([VERSIONING.md](VERSIONING.md): what counts as publi
 
 | Version | Status | Notes |
 |---|---|---|
-| `1.0.0-alpha.N` | Current line; **`1.0.0-alpha.10`** released 2026-11-25 (`alpha.1` and `alpha.2` 2026-11-03, `alpha.3` 2026-11-04, `alpha.4` to `alpha.6` 2026-11-05, `alpha.7` 2026-11-24, `alpha.8` and `alpha.9` 2026-11-25) | Pre-release while nothing is deployed; a breaking change bumps `N`; remotes require the SDK they were built against (`^<version>`). `alpha.2` added the preset's Rspack and Rsbuild entry points; `alpha.3` fixed `createTestPlatform`'s storage; `alpha.4` has breaking changes (container global, `/storage` keys, the CSP `form-action` for the sign-out POST, Tier 3 label limit, stricter lint rules): the shell and every remote upgrade together; `alpha.5` added the optional `auth.signInUrl` and `alpha.6` the optional `environment` (both not breaking; shell first); `alpha.7` is breaking (`x-auth-time` forbidden, `GATEWAY_DENY_CODES` order and `DENY_MEMBER_SUSPENDED`, `login-required` without a workspace; shell first); `alpha.8` (PUB-1 non-answers fail the resolver) and `alpha.9` (a deleted paid realm re-checked, `signInAgain({ prompt })`) are not breaking |
+| `1.0.0-alpha.N` | Current line; **`1.0.0-alpha.11`** released 2026-12-04 (`alpha.1` and `alpha.2` 2026-11-03, `alpha.3` 2026-11-04, `alpha.4` to `alpha.6` 2026-11-05, `alpha.7` 2026-11-24, `alpha.8` to `alpha.10` 2026-11-25) | Pre-release while nothing is deployed; a breaking change bumps `N`; remotes require the SDK they were built against (`^<version>`). `alpha.2` added the preset's Rspack and Rsbuild entry points; `alpha.3` fixed `createTestPlatform`'s storage; `alpha.4` has breaking changes (container global, `/storage` keys, the CSP `form-action` for the sign-out POST, Tier 3 label limit, stricter lint rules): the shell and every remote upgrade together; `alpha.5` added the optional `auth.signInUrl` and `alpha.6` the optional `environment` (both not breaking; shell first); `alpha.7` is breaking (`x-auth-time` forbidden, `GATEWAY_DENY_CODES` order and `DENY_MEMBER_SUSPENDED`, `login-required` without a workspace; shell first); `alpha.8` (PUB-1 non-answers fail the resolver), `alpha.9` (a deleted paid realm re-checked, `signInAgain({ prompt })`), `alpha.10` (`useRefreshSessionContext`, `<Writable>`, the `navigate()` contract) and `alpha.11` (the operator workspace, `openEventStream`, an anonymous `ApiClient`, optional config blocks) are not breaking (shell first) |
 | `1.0.0` | Cut with the first end-to-end environment | Strict SemVer from then on |
 
 ### Cutting a release
@@ -811,7 +816,7 @@ In changesets v3's pre mode, `version-packages` moves the consumed changesets in
 **Verifying a release** (needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) ≥ 2.4):
 
 ```bash
-TAG=v1.0.0-alpha.10
+TAG=v1.0.0-alpha.11
 REPO=BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon
 IDENTITY="^https://github\.com/${REPO}/\.github/workflows/release\.yml@refs/(tags/${TAG}|heads/main)$"
 gh release download "$TAG" -R "$REPO" -p checksums.txt -p checksums.txt.sigstore.json -p 'bcbp-solutions-fzc-llc-*.tgz'

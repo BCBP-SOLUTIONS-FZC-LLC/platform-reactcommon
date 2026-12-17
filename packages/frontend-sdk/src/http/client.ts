@@ -17,6 +17,9 @@ import {
 import { bindTraceContext, getTracer, injectTraceHeaders, type Span } from '../tracing/index.ts';
 import { isOnline } from '../internal/online.ts';
 import { retryAfterMs } from '../internal/retry-after.ts';
+import { SseParser, type StreamFrame } from './sse.ts';
+
+export type { StreamFrame };
 
 export { FORBIDDEN_REQUEST_HEADERS };
 
@@ -65,17 +68,58 @@ export interface ApiResponse<T> {
 /** An API route template, e.g. '/tenders/:id'. It is also the metric `route` label, never a raw URL. */
 export type RouteTemplate = `/${string}`;
 
+/** Options of `ApiClient.stream()`: the request options that make sense for a body that stays open. */
+export interface StreamOptions<B = unknown> extends Omit<RequestOptions<B>, 'timeoutMs' | 'retry' | 'dedupe'> {
+  /** Deadline until the response headers arrive (the first byte). Default: the config's api.timeoutMs (35 s). */
+  firstByteTimeoutMs?: number;
+  /**
+   * Ends the stream with a TimeoutError when nothing arrives for this long (default 45 s: three missed 15 s
+   * heartbeats). Every chunk received resets it, a comment-only one included. There is no total deadline.
+   */
+  idleTimeoutMs?: number;
+  /**
+   * Retries before the first byte only (429, 502, 503, 504 and network errors), as for any call: GET and PUT
+   * retry by default, POST and PATCH only with `unsafe: true`. Never after the first byte. false disables.
+   */
+  retry?: false | { attempts?: number; unsafe?: boolean };
+}
+
+/** An open response whose body is read frame by frame; iterate it once with `for await`. */
+export interface ApiStream extends AsyncIterable<StreamFrame> {
+  /** The committed status (2xx). */
+  readonly status: number;
+  readonly headers: Headers;
+  readonly requestId: string;
+  readonly traceId?: string;
+  /** Stops reading and aborts the request; the iterator then ends without throwing. Idempotent. */
+  close(): void;
+}
+
 export interface ApiClient {
   get<T>(template: RouteTemplate, o?: RequestOptions): Promise<ApiResponse<T>>;
   post<T, B = unknown>(template: RouteTemplate, o?: RequestOptions<B>): Promise<ApiResponse<T>>;
   put<T, B = unknown>(template: RouteTemplate, o?: RequestOptions<B>): Promise<ApiResponse<T>>;
   patch<T, B = unknown>(template: RouteTemplate, o?: RequestOptions<B>): Promise<ApiResponse<T>>;
   delete<T>(template: RouteTemplate, o?: RequestOptions): Promise<ApiResponse<T>>;
+  /**
+   * A call whose `text/event-stream` body is read frame by frame (for example R&G's POST /v1/sections/drafts).
+   * Before the first byte it is the same pipeline as post(): token, one 401 refresh, headers, problems, metrics,
+   * span. It resolves when 2xx headers arrive and rejects with a ProblemError, TimeoutError, NetworkError or
+   * AbortedError for anything before that (a 2xx that is not text/event-stream is a synthetic 502 problem). After
+   * the first byte there is no retry and no total deadline, only `idleTimeoutMs`; the iterator throws
+   * TimeoutError (idle) or NetworkError (a drop) and ends without throwing after close() or an abort of
+   * `signal` (check `signal.aborted`). Frame sizes are bounded (1 MiB a frame, 16 MiB a stream; a ProblemError 502).
+   * An `error` frame is data: read it with parseProblemBody. Iterate once; close() (or finishing the loop) frees it.
+   */
+  stream<B = unknown>(method: 'POST' | 'GET' | 'PUT' | 'PATCH', template: RouteTemplate, o?: StreamOptions<B>): Promise<ApiStream>;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 const DEFAULT_TIMEOUT_MS = 35_000;
+const DEFAULT_IDLE_TIMEOUT_MS = 45_000;
+const MAX_FRAME_CHARS = 1 << 20;
+const MAX_STREAM_BYTES = 16 << 20;
 const DEFAULT_RETRIES = 2;
 /** retry.attempts above this are capped: a misconfigured Infinity would otherwise retry for ever. */
 const MAX_RETRIES = 5;
@@ -229,6 +273,8 @@ interface Call {
   deadline?: { signal: AbortSignal; ms: number };
   /** Detaches the current attempt's combined signal from the caller's; called when the call ends. */
   release?: (() => void) | undefined;
+  /** Set by stream(): the open stream owns the span and the release once the headers are in. */
+  stream?: { firstByteMs: number; idleMs: number; abort: AbortController; detached: boolean; timer?: ReturnType<typeof setTimeout> };
 }
 
 const STANDARD_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'CONNECT', 'TRACE']);
@@ -317,7 +363,7 @@ async function attempt(call: Call, token: string | undefined): Promise<Response>
     if (SDK_HEADERS.has(name)) continue;
     headers.set(name, v);
   }
-  headers.set('accept', 'application/json, application/problem+json');
+  headers.set('accept', call.stream ? 'text/event-stream, application/problem+json' : 'application/json, application/problem+json');
   const correlated = isSameOrigin(url) || allowlisted(url);
   if (correlated) headers.set('x-request-id', call.requestId);
   injectTraceHeaders(url, headers, call.span);
@@ -326,20 +372,44 @@ async function attempt(call: Call, token: string | undefined): Promise<Response>
   if (call.idempotencyKey) headers.set('idempotency-key', call.idempotencyKey);
   const body = encodeBody(o.body, headers);
 
-  const timeoutMs = o.timeoutMs ?? tryGetConfig()?.api.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const timeout = AbortSignal.timeout(timeoutMs);
-  call.deadline = { signal: timeout, ms: timeoutMs };
-  call.release?.();
-  const combined = o.signal ? anySignal(o.signal, timeout) : undefined;
-  call.release = combined?.release;
-  const signal = combined?.signal ?? timeout;
+  let signal: AbortSignal;
+  let firstByteTimer: ReturnType<typeof setTimeout> | undefined;
+  if (call.stream) {
+    // A stream's deadline covers the wait for headers only: a timer cleared at the first byte, not
+    // AbortSignal.timeout, which would also cut the body. close() and the idle timer abort call.stream.abort.
+    const deadline = new AbortController();
+    clearTimeout(call.stream.timer);
+    firstByteTimer = setTimeout(() => deadline.abort(), call.stream.firstByteMs);
+    call.stream.timer = firstByteTimer;
+    call.deadline = { signal: deadline.signal, ms: call.stream.firstByteMs };
+    call.release?.();
+    const withCaller = o.signal ? anySignal(o.signal, deadline.signal) : undefined;
+    const all = anySignal(withCaller?.signal ?? deadline.signal, call.stream.abort.signal);
+    call.release = () => {
+      all.release();
+      withCaller?.release();
+    };
+    signal = all.signal;
+  } else {
+    const timeoutMs = o.timeoutMs ?? tryGetConfig()?.api.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const timeout = AbortSignal.timeout(timeoutMs);
+    call.deadline = { signal: timeout, ms: timeoutMs };
+    call.release?.();
+    const combined = o.signal ? anySignal(o.signal, timeout) : undefined;
+    call.release = combined?.release;
+    signal = combined?.signal ?? timeout;
+  }
   try {
     // A redirect is not followed when the call carries a token or correlation headers: an API that redirects
     // elsewhere would take them along (fetch drops only Authorization, and only on newer browsers).
     // execute() turns it into a synthetic 502. A plain call follows redirects as fetch does.
     const carries = ['authorization', 'traceparent', 'tracestate', 'x-request-id', 'x-session-id'].some((h) => headers.has(h));
-    return await fetch(url, { method, headers, signal, redirect: carries ? 'manual' : 'follow', ...(body === undefined ? {} : { body }) });
+    const res = await fetch(url, { method, headers, signal, redirect: carries ? 'manual' : 'follow', ...(body === undefined ? {} : { body }) });
+    // A stream's deadline stays armed while a refusal's body is read (execute clears it); a 2xx has its first byte.
+    if (res.ok) clearTimeout(firstByteTimer);
+    return res;
   } catch (e) {
+    clearTimeout(firstByteTimer);
     throw transportError(call, e);
   }
 }
@@ -407,6 +477,16 @@ async function execute<T>(call: Call): Promise<ApiResponse<T>> {
       let data: T;
       try {
         if (!res.ok) throw await parseProblemResponse(res, { requestId: call.requestId });
+        if (call.stream) {
+          if (!/^\s*text\/event-stream\b/i.test(res.headers.get('content-type') ?? '')) {
+            await res.body?.cancel().catch(() => {});
+            throw await unusable();
+          }
+          record(call, started, res.status);
+          call.span.setAttribute('http.response.status_code', res.status);
+          call.stream.detached = true;
+          return openStream(call, res, started) as unknown as ApiResponse<T>;
+        }
         data = await readData<T>(res);
       } catch (e) {
         if (e instanceof ProblemError) throw e;
@@ -440,9 +520,158 @@ async function execute<T>(call: Call): Promise<ApiResponse<T>> {
     }
     throw e;
   } finally {
-    call.release?.();
-    call.span.end();
+    clearTimeout(call.stream?.timer);
+    if (!call.stream?.detached) {
+      call.release?.();
+      call.span.end();
+    }
   }
+}
+
+type StreamOutcome = 'complete' | 'aborted' | 'idle_timeout' | 'network' | 'limit';
+
+/** The ApiStream over an accepted 2xx response: owns the reader, the idle timer, the span and the release. */
+function openStream(call: Call, res: Response, started: number): ApiStream {
+  const cfg = call.stream!;
+  const reader = res.body?.getReader();
+  let outcome: StreamOutcome | undefined;
+  let closed = false;
+  let idle = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let used = false;
+  let revoked = false;
+
+  const stopped = () => closed || idle || revoked || call.o.signal?.aborted === true;
+  const cancel = () => void reader?.cancel().catch(() => {});
+  const finish = (o: StreamOutcome, error?: unknown) => {
+    if (outcome) return;
+    outcome = o;
+    clearTimeout(timer);
+    getRuntime().openStreams.delete(revoke);
+    call.o.signal?.removeEventListener('abort', onCallerAbort);
+    call.release?.();
+    if (error !== undefined) call.span.recordError(error as Error);
+    try {
+      getRuntime().instruments.httpStream?.((performance.now() - started) / 1000, {
+        method: STANDARD_METHODS.has(call.method) ? call.method : 'OTHER',
+        route: call.template,
+        outcome: o,
+        mfe: call.mfe,
+      });
+    } catch {
+      // metrics never break a call
+    }
+    call.span.end();
+  };
+  const abortAll = () => {
+    cfg.abort.abort();
+    cancel();
+  };
+  const onCallerAbort = () => {
+    abortAll();
+    finish('aborted'); // also when the stream was never iterated
+  };
+  // The user signed out or switched workspace: the stream is not theirs any more. The iterator throws AbortedError
+  // (unlike close() or the caller's own abort, which end it quietly), so a cut-off draft is never read as finished.
+  const revoke = () => {
+    revoked = true;
+    abortAll();
+    finish('aborted');
+  };
+  getRuntime().openStreams.add(revoke);
+  call.o.signal?.addEventListener('abort', onCallerAbort, { once: true });
+  if (call.o.signal?.aborted) onCallerAbort();
+  // A stream nobody iterates or closes would hold its connection and span for ever: until iteration starts (it
+  // then re-arms the timer around each read), the idle limit applies from the moment the headers arrived.
+  if (!outcome) {
+    timer = setTimeout(() => {
+      idle = true;
+      abortAll();
+      finish('idle_timeout', new TimeoutError(cfg.idleMs, call.requestId));
+    }, cfg.idleMs);
+  }
+
+  async function* frames(): AsyncGenerator<StreamFrame, void, undefined> {
+    const decoder = new TextDecoder();
+    const parser = new SseParser();
+    let total = 0;
+    clearTimeout(timer);
+    if (!reader) {
+      finish('complete'); // a 2xx with no body: an empty stream
+      return;
+    }
+    const tooLarge = () => parseProblemResponse(new Response(null, { status: 502, headers: res.headers }), { requestId: call.requestId });
+    try {
+      while (reader) {
+        timer = setTimeout(() => {
+          idle = true;
+          abortAll();
+        }, cfg.idleMs);
+        let chunk: ReadableStreamReadResult<Uint8Array>;
+        try {
+          chunk = await reader.read();
+        } catch (e) {
+          if (stopped()) break;
+          throw new NetworkError(!isOnline(), call.requestId, { cause: e });
+        } finally {
+          clearTimeout(timer);
+        }
+        if (stopped()) break;
+        if (chunk.done) {
+          finish('complete');
+          return;
+        }
+        total += chunk.value.byteLength;
+        const out: StreamFrame[] = [];
+        parser.feed(decoder.decode(chunk.value, { stream: true }), out);
+        if (total > MAX_STREAM_BYTES || parser.pending > MAX_FRAME_CHARS || out.some((f) => f.data.length > MAX_FRAME_CHARS)) {
+          abortAll();
+          const e = await tooLarge();
+          finish('limit', e);
+          throw e;
+        }
+        for (const f of out) yield f;
+      }
+      if (idle && !closed && !call.o.signal?.aborted) {
+        const e = new TimeoutError(cfg.idleMs, call.requestId);
+        finish('idle_timeout', e);
+        logNoResponse(call, 'timeout');
+        throw e;
+      }
+      finish('aborted');
+      if (revoked && !closed && !call.o.signal?.aborted) throw new AbortedError();
+    } catch (e) {
+      if (e instanceof NetworkError) {
+        finish('network', e);
+        if (!e.offline) logNoResponse(call, 'network');
+      }
+      throw e;
+    } finally {
+      // The consumer stopped early (break, return) or an error ended the loop: nothing keeps the request open.
+      if (!outcome) {
+        abortAll();
+        finish('aborted');
+      }
+    }
+  }
+
+  const traceId = res.headers.get('x-trace-id') ?? undefined;
+  return {
+    status: res.status,
+    headers: res.headers,
+    requestId: call.requestId,
+    ...(traceId ? { traceId } : {}),
+    close() {
+      closed = true;
+      abortAll();
+      finish('aborted');
+    },
+    [Symbol.asyncIterator]() {
+      if (used) throw new TypeError('an ApiStream can be iterated once');
+      used = true;
+      return frames();
+    },
+  };
 }
 
 interface Shared {
@@ -495,7 +724,14 @@ function subscribe<T>(shared: Shared, signal?: AbortSignal): Promise<ApiResponse
   });
 }
 
-function startCall(method: Method, template: RouteTemplate, o: RequestOptions, baseUrl: string | undefined, mfe: string): Call {
+function startCall(
+  method: Method,
+  template: RouteTemplate,
+  o: RequestOptions,
+  baseUrl: string | undefined,
+  mfe: string,
+  stream?: { firstByteMs: number; idleMs: number },
+): Call {
   const url = buildUrl(baseUrl ?? tryGetConfig()?.api.baseUrl ?? '/api', template, o.params, o.query);
   const span = getTracer('@bcbp-solutions-fzc-llc/frontend-sdk/http').startSpan(`HTTP ${method}`, {
     'http.request.method': method,
@@ -511,6 +747,7 @@ function startCall(method: Method, template: RouteTemplate, o: RequestOptions, b
     idempotencyKey: method === 'POST' ? (o.idempotencyKey ?? newRequestId()) : method === 'GET' ? undefined : o.idempotencyKey,
     mfe,
     span,
+    ...(stream ? { stream: { ...stream, abort: new AbortController(), detached: false } } : {}),
   };
 }
 
@@ -557,5 +794,15 @@ export function createApiClient(opts?: { baseUrl?: string; mfe?: string; auth?: 
     put: (template, o) => request('PUT', template, o),
     patch: (template, o) => request('PATCH', template, o),
     delete: (template, o) => request('DELETE', template, o),
+    stream: async (method, template, o0) => {
+      const { firstByteTimeoutMs, idleTimeoutMs, ...rest } = o0 ?? {};
+      const o: RequestOptions = opts?.auth === false ? { ...rest, auth: false } : rest;
+      const positive = (v: number | undefined, d: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : d);
+      const call = startCall(method, template, o, opts?.baseUrl, mfe, {
+        firstByteMs: positive(firstByteTimeoutMs, tryGetConfig()?.api.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+        idleMs: positive(idleTimeoutMs, DEFAULT_IDLE_TIMEOUT_MS),
+      });
+      return execute<unknown>(call) as unknown as Promise<ApiStream>;
+    },
   };
 }

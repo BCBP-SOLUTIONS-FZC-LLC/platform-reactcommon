@@ -24,4 +24,4 @@ export {
   type FieldError,
   type ProblemDetails,
 } from './errors.ts';
-export { GATEWAY_DENY_CODES, gatewayDenyCode, parseProblemResponse, type GatewayDenyCode } from './parse.ts';
+export { GATEWAY_DENY_CODES, gatewayDenyCode, parseProblemBody, parseProblemResponse, type GatewayDenyCode } from './parse.ts';

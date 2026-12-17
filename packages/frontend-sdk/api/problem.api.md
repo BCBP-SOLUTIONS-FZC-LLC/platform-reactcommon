@@ -57,6 +57,12 @@ export class NetworkError extends Error {
 }
 
 // @public
+export function parseProblemBody(json: string, init?: {
+    status?: number;
+    requestId?: string;
+}): Promise<ProblemError>;
+
+// @public
 export function parseProblemResponse(res: Response, init?: {
     requestId?: string;
 }): Promise<ProblemError>;

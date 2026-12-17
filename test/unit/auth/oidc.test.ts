@@ -815,8 +815,11 @@ describe('idle timeout', () => {
     const page = new FakePage('/');
     const { idp } = await signIn(page);
     const rt = getRuntime();
+    let ended = false;
+    rt.openStreams.add(() => (ended = true)); // an open ApiClient.stream
     Object.assign(rt, { authzSubject: { roles: ['admin'] }, flagProvider: { get: () => true }, readOnlyDenied: true });
     await act(idp);
+    expect(ended).toBe(true);
     expect([rt.authzSubject, rt.flagProvider, rt.readOnlyDenied, rt.storageNamespace]).toEqual([undefined, undefined, false, 'anon']);
   });
 

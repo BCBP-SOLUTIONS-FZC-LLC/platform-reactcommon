@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 export { createTestPlatform, type LogRecord, type SpanRecord } from './platform.tsx';
-export { mockApi, mockProblem } from './mock-api.ts';
+export { mockApi, mockProblem, mockSse, type MockSseFrame } from './mock-api.ts';
 /**
  * Prometheus text exposition of every instrument registered so far (one sample per label set seen), with the
  * injected domain/service/environment, for `metricslint check` in a remote's CI. Names are the registry names.

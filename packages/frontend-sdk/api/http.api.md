@@ -16,6 +16,7 @@ export interface ApiClient {
     post<T, B = unknown>(template: RouteTemplate, o?: RequestOptions<B>): Promise<ApiResponse<T>>;
     // (undocumented)
     put<T, B = unknown>(template: RouteTemplate, o?: RequestOptions<B>): Promise<ApiResponse<T>>;
+    stream<B = unknown>(method: 'POST' | 'GET' | 'PUT' | 'PATCH', template: RouteTemplate, o?: StreamOptions<B>): Promise<ApiStream>;
 }
 
 // @public (undocumented)
@@ -28,6 +29,18 @@ export interface ApiResponse<T> {
     // (undocumented)
     status: number;
     traceId?: string;
+}
+
+// @public
+export interface ApiStream extends AsyncIterable<StreamFrame> {
+    close(): void;
+    // (undocumented)
+    readonly headers: Headers;
+    // (undocumented)
+    readonly requestId: string;
+    readonly status: number;
+    // (undocumented)
+    readonly traceId?: string;
 }
 
 // @public
@@ -79,6 +92,19 @@ export const FORBIDDEN_REQUEST_HEADERS: readonly ["x-user-id", "x-tenant-id", "x
 export function isOnline(): boolean;
 
 // @public
+export interface JsonFrame<T = unknown> {
+    // (undocumented)
+    readonly data: T;
+    // (undocumented)
+    readonly event: string;
+    // (undocumented)
+    readonly id: string | undefined;
+}
+
+// @public
+export function jsonFrames<T = unknown>(frames: AsyncIterable<StreamFrame>): AsyncGenerator<JsonFrame<T>, void, undefined>;
+
+// @public
 export function openEventStream(o: EventStreamOptions): EventStream;
 
 // @public (undocumented)
@@ -105,6 +131,23 @@ export type RouteTemplate = `/${string}`;
 
 // @public
 export function setTokenSource(t: TokenSource): void;
+
+// @public
+export interface StreamFrame {
+    readonly data: string;
+    readonly event: string;
+    readonly id: string | undefined;
+}
+
+// @public
+export interface StreamOptions<B = unknown> extends Omit<RequestOptions<B>, 'timeoutMs' | 'retry' | 'dedupe'> {
+    firstByteTimeoutMs?: number;
+    idleTimeoutMs?: number;
+    retry?: false | {
+        attempts?: number;
+        unsafe?: boolean;
+    };
+}
 
 // @public
 export interface StreamTicket {

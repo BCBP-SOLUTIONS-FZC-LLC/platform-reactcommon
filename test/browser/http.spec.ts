@@ -67,3 +67,45 @@ for (const variant of ['native AbortSignal.any', 'without AbortSignal.any (Safar
     });
   });
 }
+
+// ApiClient.stream(): a POST whose text/event-stream body is read frame by frame in real engines (real
+// ReadableStream, TextDecoder, fetch abort), against the test server's R&G-shaped /api/sse route.
+test.describe('stream()', () => {
+  test.use({ allowedErrors: /Failed to load resource/ }); // the dropped-connection test: the engine logs the failed body load
+  test('delivers frames as they arrive, skips comments, decodes text split across chunks, then ends', async ({ openHarness }) => {
+    const page = await openHarness();
+    const r = await page.evaluate(() => window.harness.stream('ok'));
+    expect(r.error).toBeUndefined();
+    expect(r.ended).toBe(true);
+    expect(r.frames.map((f) => f.event)).toEqual(['draft', 'draft', 'verdict']);
+    expect(JSON.parse(r.frames[2]!.data)).toEqual({ tier: 'PARTIAL', note: 'é✓' });
+    // The first frame came well before the response ended (about 900 ms in): not buffered to the end.
+    expect(r.frames[0]!.at).toBeLessThan(r.ms - 500);
+  });
+
+  test('a dropped connection throws NetworkError after the frames that arrived', async ({ openHarness }) => {
+    const page = await openHarness();
+    const r = await page.evaluate(() => window.harness.stream('drop'));
+    expect(r.frames).toHaveLength(1);
+    expect(r.error).toBe('NetworkError');
+  });
+
+  test('silence after the first byte ends with TimeoutError after the idle timeout', async ({ openHarness }) => {
+    const page = await openHarness();
+    const r = await page.evaluate(() => window.harness.stream('silent'));
+    expect(r.frames).toHaveLength(1);
+    expect(r.error).toBe('TimeoutError');
+    expect(r.ms).toBeGreaterThanOrEqual(450);
+    expect(r.ms).toBeLessThan(2_500);
+  });
+
+  for (const mode of ['close', 'abort'] as const) {
+    test(`${mode} ends the iterator without throwing, mid-stream`, async ({ openHarness }) => {
+      const page = await openHarness();
+      const r = await page.evaluate((m) => window.harness.stream(m), mode);
+      expect(r.error).toBeUndefined();
+      expect(r.frames).toHaveLength(1);
+      expect(r.ms).toBeLessThan(800);
+    });
+  }
+});

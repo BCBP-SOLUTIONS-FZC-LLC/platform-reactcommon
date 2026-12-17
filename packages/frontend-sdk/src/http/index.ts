@@ -10,12 +10,16 @@ export {
   createApiClient,
   setTokenSource,
   type ApiClient,
+  type ApiStream,
   type ApiResponse,
   type RequestOptions,
   type RouteTemplate,
+  type StreamFrame,
+  type StreamOptions,
   type TokenSource,
 } from './client.ts';
 export { isOnline, subscribeOnline } from '../internal/online.ts';
+export { jsonFrames, type JsonFrame } from './sse.ts';
 export {
   openEventStream,
   type EventStream,
