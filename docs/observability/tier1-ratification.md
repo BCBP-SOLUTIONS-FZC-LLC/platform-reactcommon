@@ -2,7 +2,7 @@
 
 **To:** observability governance · **From:** platform-reactcommon (`@bcbp-solutions-fzc-llc/frontend-sdk`) · **Status:** submitted, awaiting ratification · **Standard:** Enterprise Platform Observability Standard, Registry Ratification Requirement
 
-The web shells and their micro-frontends have no platform metrics today. This submission proposes seven `platform_web_*` metrics, four labels, one bucket preset and two amendments to existing entries. Each entry gives the semantic definition, the required labels, the allowed label values and the aggregation expectations. It also lists the dashboards, alerts, recording rules and SLOs that depend on each metric, and what each metric depends on. Nothing is emitted until you ratify it: the SDK records these through an internal instrument port that is a no-op, and every rule that depends on them carries `metric_status: proposed`.
+The web shells and their micro-frontends have no platform metrics today. This submission proposes nine `platform_web_*` metrics, four labels, two bucket presets and two amendments to existing entries. Each entry gives the semantic definition, the required labels, the allowed label values and the aggregation expectations. It also lists the dashboards, alerts, recording rules and SLOs that depend on each metric, and what each metric depends on. Nothing is emitted until you ratify it: the SDK records these through an internal instrument port that is a no-op, and every rule that depends on them carries `metric_status: proposed`.
 
 | What | Where |
 |---|---|
@@ -32,9 +32,9 @@ Run locally: `pnpm metrics:proposal` (Go and the gincommon checkout), `pnpm test
 
 | # | Decision | Our proposal |
 |---|---|---|
-| 1 | Ratify the seven metrics | `platform_web_vitals_seconds`, `platform_web_vital_ratings_total`, `platform_web_http_client_duration_seconds`, `platform_web_http_client_failures_total`, `platform_web_remote_load_seconds`, `platform_web_remote_load_failures_total`, `platform_web_errors_total` |
+| 1 | Ratify the nine metrics | `platform_web_vitals_seconds`, `platform_web_vital_ratings_total`, `platform_web_http_client_duration_seconds`, `platform_web_http_client_failures_total`, `platform_web_http_stream_duration_seconds`, `platform_web_http_stream_failures_total`, `platform_web_remote_load_seconds`, `platform_web_remote_load_failures_total`, `platform_web_errors_total` |
 | 2 | Approve four labels | `page_route` (pattern, ≤ 500), `mfe` (pattern, ≤ 100), `vital` (5 fixed), `rating` (3 fixed) |
-| 3 | Approve the bucket preset `web_vitals` | 0.05 … 10 s, including the web-vitals good/poor thresholds |
+| 3 | Approve the bucket presets `web_vitals` and `web_stream` | `web_vitals`: 0.05 … 10 s, including the web-vitals good/poor thresholds; `web_stream`: 1 … 300 s, for streamed responses that run seconds to minutes (see [the stream handoff](../handoff/gincommon-stream-metrics-handoff.md)) |
 | 4 | Widen the existing `route` label's description | "route template of the HTTP request: the server's router template, or the browser SDK's call template"; no server value changes |
 | 5 | Add the SDK as an emitter of `platform_telemetry_label_overflow_total` | `label` gains `page_route` and `mfe` (rule 7: reuse the shared metric). Its help text, written for `event_type`, should be generalised |
 | 6 | `source` on `platform_web_errors_total` | The existing label means "origin system of a change or event"; we use it for the error's capture point. If that is a different meaning, we will use a new label `capture` with the same four values |
@@ -53,15 +53,15 @@ High-cardinality values never become labels: no URLs, user, tenant, session or r
 
 | Dependency | Needed by | State |
 |---|---|---|
-| This ratification, then the registry PR in platform-gincommon (re-vendored by platform-fastapicommon) and `pnpm contracts:sync --update-pins` here | all seven | waiting |
-| The Tier 1 binding in `/metrics`: replace the no-op instrument port with real instruments (design doc step 15) | all seven | waiting on ratification; `/http`, `/mfe` and `/react` already record through the port |
+| This ratification, then the registry PR in platform-gincommon (re-vendored by platform-fastapicommon) and `pnpm contracts:sync --update-pins` here | all nine | waiting |
+| The Tier 1 binding in `/metrics`: replace the no-op instrument port with real instruments (design doc step 15) | all nine | waiting on ratification; `/http`, `/mfe` and `/react` already record through the port |
 | `startWebVitals()`: today an empty function. Needs the `web-vitals` library, a new runtime dependency of about 2 KB gzipped for every page | `platform_web_vitals_seconds`, `platform_web_vital_ratings_total` | not started |
 | **A metrics flush on page hide.** The metrics exporter sends every 60 s and has no page-hide flush, but LCP, INP and CLS are final only when the page is hidden, so without it most vitals would be lost. It shares the 64 KiB keepalive budget with spans and log beacons (known browser bug 1, `test/browser/known-bugs.ts`) | vitals mostly; the last interval of all seven | not started |
 | Route templates registered with `useRouteTemplate` in the shell and remotes | `page_route` | in place; unregistered routes become `unknown` and fire `PlatformWebLabelOverflow` |
 | `/remotes/manifest.json` | `mfe` | in place |
-| The CMP granting `telemetry` consent (`setConsentProvider`) | all seven | per shell; the example shell grants only `essential` |
-| OTel Collector: the `/otel/v1/metrics` receiver path, `deltatocumulative`, the label allowlists extended with `page_route`, `mfe`, `vital` and `rating`, and the per-browser resource attributes dropped | all seven | the `/otel/v1/metrics` receiver path is verified in the integrated E2E run; `deltatocumulative` and the allowlists are specified (design doc §C1 `/metrics`) but configured nowhere yet: the E2E Collector has neither, and the platform Collector is not deployed |
-| CloudFront `/otel/*` behaviour (POST only, 1 MB) and the WAF rate rule | all seven | in the reference distribution (`examples/cloudfront`) |
+| The CMP granting `telemetry` consent (`setConsentProvider`) | all nine | per shell; the example shell grants only `essential` |
+| OTel Collector: the `/otel/v1/metrics` receiver path, `deltatocumulative`, the label allowlists extended with `page_route`, `mfe`, `vital` and `rating`, and the per-browser resource attributes dropped | all nine | the `/otel/v1/metrics` receiver path is verified in the integrated E2E run; `deltatocumulative` and the allowlists are specified (design doc §C1 `/metrics`) but configured nowhere yet: the E2E Collector has neither, and the platform Collector is not deployed |
+| CloudFront `/otel/*` behaviour (POST only, 1 MB) and the WAF rate rule | all nine | in the reference distribution (`examples/cloudfront`) |
 | The server's `platform_http_request_duration_seconds` with the same buckets and route templates | the browser-vs-server latency panel | in gincommon (proposed); the route templates match when the gateway strips `/api` (verified in the E2E run: `/api/tenders/1` reaches gincommon as `/tenders/:id`) |
 
 ### What depends on each metric

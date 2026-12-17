@@ -69,6 +69,20 @@ groups:
       - record: platform_web:http_client_duration_seconds:p95_5m
         expr: histogram_quantile(0.95, sum by (le, domain, service, environment, route) (rate(platform_web_http_client_duration_seconds_bucket[5m])))
 
+      # ── Streamed responses (ApiClient.stream): how they end, and how long they run ──
+      # aborted (the caller cancelled) is expected and is not an error.
+      - record: platform_web:http_stream_failures:rate5m
+        expr: sum by (domain, service, environment, reason) (rate(platform_web_http_stream_failures_total[5m]))
+
+      - record: platform_web:http_stream_error_ratio:rate5m
+        expr: |
+          sum by (domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_count{outcome="error"}[5m]))
+            /
+          sum by (domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_count[5m]))
+
+      - record: platform_web:http_stream_duration_seconds:p95_15m
+        expr: histogram_quantile(0.95, sum by (le, domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_bucket{outcome="success"}[15m])))
+
       # ── Core Web Vitals: share of good page views, and the p75 the assessment uses ──
       - record: platform_web:vital_good_ratio:rate1h
         expr: |

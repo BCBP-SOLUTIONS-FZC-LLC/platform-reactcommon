@@ -12,6 +12,8 @@ platform-reactcommon's entries for the Platform Observability Registry, submitte
 | `platform_web_vital_ratings_total` | counter | `vital`, `rating`, `page_route` | proposed |
 | `platform_web_http_client_duration_seconds` | histogram (seconds, `request_duration` buckets) | `method`, `route`, `status_class`, `error_class`, `mfe` | proposed |
 | `platform_web_http_client_failures_total` | counter | `route`, `reason`, `mfe` | proposed |
+| `platform_web_http_stream_duration_seconds` | histogram (seconds, `web_stream` buckets) | `route`, `outcome`, `mfe` | proposed |
+| `platform_web_http_stream_failures_total` | counter | `route`, `reason`, `mfe` | proposed |
 | `platform_web_remote_load_seconds` | histogram (seconds, `dependency_request` buckets) | `mfe`, `outcome` | proposed |
 | `platform_web_remote_load_failures_total` | counter | `mfe`, `reason` | proposed |
 | `platform_web_errors_total` | counter | `source`, `mfe` | proposed |
@@ -30,6 +32,7 @@ Required labels on every entry, injected centrally by the SDK from the page iden
 ## New bucket presets
 
 - `web_vitals`: 0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1, 1.2, 1.8, 2.5, 3, 4, 6, 10 (seconds)
+- `web_stream`: 1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180, 300 (seconds)
 
 ## Metrics
 
@@ -61,7 +64,7 @@ Required labels on every entry, injected centrally by the SDK from the page iden
 ### `platform_web_http_client_duration_seconds`
 
 - **Type:** histogram · **Unit:** seconds · **Buckets:** `request_duration` · **Tier:** platform · **Status:** proposed · **Owner:** platform-reactcommon
-- **Semantic definition:** Wall time of one logical API call made by the browser through the SDK's HTTP client, from the call to its result, retries and token refresh included, as the user experiences it. Calls that ended with no HTTP status are classified like the server's: a caller abort as 4xx/client_error, a timeout or network failure as 5xx/server_error, and are also counted in platform_web_http_client_failures_total.
+- **Semantic definition:** Wall time of one logical API call made by the browser through the SDK's HTTP client, from the call to its result, retries and token refresh included, as the user experiences it. Calls that ended with no HTTP status are classified like the server's: a caller abort as 4xx/client_error, a timeout or network failure as 5xx/server_error, and are also counted in platform_web_http_client_failures_total. A streamed response (ApiClient.stream, a text/event-stream body read frame by frame) ends this measurement when its response headers arrive; the body is measured by platform_web_http_stream_duration_seconds.
 - **Required labels:** `domain`, `service`, `environment`
 - **Labels:** `method`, `route`, `status_class`, `error_class`, `mfe`
   - `method` (existing): `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `CONNECT`, `TRACE`, `OTHER`
@@ -85,6 +88,32 @@ Required labels on every entry, injected centrally by the SDK from the page iden
 - **Cardinality:** route (≤1000) × reason (3) × mfe (≤100), sparse.
 - **Aggregation:** sum by (domain, service, environment, route, reason) (rate(platform_web_http_client_failures_total[5m])); compare with the call rate from platform_web_http_client_duration_seconds_count. aborted is expected and is excluded from error ratios.
 - **Governance notes:** New platform_* name (Registry Ratification Requirement). reason takes a per-metric enum, as the existing reason label's description requires. Requests the new label mfe.
+
+### `platform_web_http_stream_duration_seconds`
+
+- **Type:** histogram · **Unit:** seconds · **Buckets:** `web_stream` · **Tier:** platform · **Status:** proposed · **Owner:** platform-reactcommon
+- **Semantic definition:** Wall time of one streamed API response read by the browser through the SDK's ApiClient.stream (a text/event-stream body, e.g. an AI draft), from the response headers (the first byte) to the end of the body, by outcome: success, the stream ended as the server finished it; error, it ended abnormally (idle timeout, dropped connection or a size limit). A stream the caller cancelled (the user navigated away, pressed stop, signed out) is not recorded here; it is counted in platform_web_http_stream_failures_total. The wait for the first byte is in platform_web_http_client_duration_seconds.
+- **Required labels:** `domain`, `service`, `environment`
+- **Labels:** `route`, `outcome`, `mfe`
+  - `route` (existing): pattern `^(unknown|/[A-Za-z0-9_./:*~-]*)$`, at most 1000 values
+  - `outcome` (existing): `success`, `error`
+  - `mfe` (new): pattern `^[a-z][a-z0-9_-]{0,62}$`, at most 100 values
+- **Cardinality:** route (streaming routes only, a handful) × outcome (2) × mfe (≤100); 12 buckets.
+- **Aggregation:** Typical length: histogram_quantile(0.95, sum by (le, domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_bucket{outcome="success"}[15m]))). Share of streams that ended abnormally: sum by (domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_count{outcome="error"}[5m])) / sum by (domain, service, environment, route) (rate(platform_web_http_stream_duration_seconds_count[5m])).
+- **Governance notes:** New platform_* name (Registry Ratification Requirement). Mirrors platform_web_http_client_duration_seconds (route, mfe, the existing outcome label with the subset success and error), without method (streams are POSTs in practice). Requests the new bucket preset web_stream: a draft streams for seconds to minutes, beyond request_duration's range, and the SDK's own idle limit is 45 s. Recorded only with telemetry consent.
+
+### `platform_web_http_stream_failures_total`
+
+- **Type:** counter · **Tier:** platform · **Status:** proposed · **Owner:** platform-reactcommon
+- **Semantic definition:** A streamed API response (as in platform_web_http_stream_duration_seconds) that did not end as the server finished it, by reason: aborted (the caller cancelled it, or the user signed out or switched workspace), idle_timeout (nothing arrived for the SDK's idle limit, 45 s by default), network (the connection dropped below HTTP) or limit (a frame over 1 MiB or a stream over 16 MiB). A refusal before the first byte is an ordinary API call and appears in platform_web_http_client_duration_seconds.
+- **Required labels:** `domain`, `service`, `environment`
+- **Labels:** `route`, `reason`, `mfe`
+  - `route` (existing): pattern `^(unknown|/[A-Za-z0-9_./:*~-]*)$`, at most 1000 values
+  - `reason` (existing): `aborted`, `idle_timeout`, `network`, `limit`
+  - `mfe` (new): pattern `^[a-z][a-z0-9_-]{0,62}$`, at most 100 values
+- **Cardinality:** route (streaming routes only) × reason (4) × mfe (≤100), sparse.
+- **Aggregation:** sum by (domain, service, environment, route, reason) (rate(platform_web_http_stream_failures_total[5m])); compare with the stream rate from platform_web_http_stream_duration_seconds_count. aborted is expected and is excluded from error ratios.
+- **Governance notes:** New platform_* name (Registry Ratification Requirement). reason takes a per-metric enum, as the existing reason label's description requires; same shape as platform_web_http_client_failures_total. Recorded only with telemetry consent.
 
 ### `platform_web_remote_load_seconds`
 

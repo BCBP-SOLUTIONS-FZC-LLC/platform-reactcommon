@@ -172,7 +172,7 @@ Submitted in [tier1-ratification.md](tier1-ratification.md), which also lists tw
 
 | Item | Design doc |
 |---|---|
-| The seven `platform_web_*` metrics ([tier1-proposal.md](tier1-proposal.md); `proposed`, `owner: platform-reactcommon`) | §C1 `/metrics`, §D5 |
+| The nine `platform_web_*` metrics ([tier1-proposal.md](tier1-proposal.md); `proposed`, `owner: platform-reactcommon`) | §C1 `/metrics`, §D5 |
 | Four new labels: `page_route`, `mfe`, `vital`, `rating` (the existing `reason`, `outcome` and `source` labels take the per-metric enums above) | §C1 `/metrics`, §D5 |
 | The `web_vitals` bucket preset | §D5 |
 | The SDK as an emitter of `platform_telemetry_label_overflow_total` | §D5 |

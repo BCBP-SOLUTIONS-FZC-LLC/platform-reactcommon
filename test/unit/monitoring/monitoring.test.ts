@@ -157,7 +157,7 @@ describe('the proposal', () => {
     const port = read('packages/frontend-sdk/src/internal/instruments.ts');
     /** The string-literal union of `field` inside the port method `method`. */
     const union = (method: string, field: string): string[] => {
-      const body = new RegExp(`${method}\\([\\s\\S]*?\\): void;`).exec(port)?.[0] ?? '';
+      const body = new RegExp(`${method}\\??\\([\\s\\S]*?\\): void;`).exec(port)?.[0] ?? '';
       const type = new RegExp(`\\b${field}\\??:\\s*([^;\\n]+)`).exec(body)?.[1] ?? '';
       return [...type.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]!);
     };
@@ -165,6 +165,8 @@ describe('the proposal', () => {
     expect(union('httpClient', 'reason')).toEqual(enumOf('platform_web_http_client_failures_total', 'reason'));
     expect(union('httpClient', 'status_class')).toEqual(enumOf('platform_web_http_client_duration_seconds', 'status_class'));
     expect(union('httpClient', 'error_class')).toEqual(enumOf('platform_web_http_client_duration_seconds', 'error_class'));
+    expect(union('httpStream', 'outcome')).toEqual(['complete', ...enumOf('platform_web_http_stream_failures_total', 'reason')!]);
+    expect(['success', 'error']).toEqual(enumOf('platform_web_http_stream_duration_seconds', 'outcome'));
     expect(union('remoteLoad', 'outcome')).toEqual(enumOf('platform_web_remote_load_seconds', 'outcome'));
     expect(union('remoteLoad', 'reason')).toEqual(enumOf('platform_web_remote_load_failures_total', 'reason'));
     expect(union('webError', 'source')).toEqual(enumOf('platform_web_errors_total', 'source'));
