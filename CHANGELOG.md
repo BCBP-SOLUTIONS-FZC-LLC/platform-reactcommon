@@ -12,6 +12,10 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Added (2026-12-18 — Tier 1 proposal for streamed responses)
+
+- **Documentation and monitoring only; no package change.** `monitoring/registry/platform-web.proposal.json` proposes two more entries for the Platform Observability Registry, `platform_web_http_stream_duration_seconds` (`route`, `outcome` success or error, `mfe`) and `platform_web_http_stream_failures_total` (`route`, `reason` aborted, idle_timeout, network or limit, `mfe`), with the bucket preset `web_stream` (1 to 300 s), for the SDK's `httpStream` hook; the entry for `platform_web_http_client_duration_seconds` now says a streamed response ends it at the headers. The proposal is nine metrics. The reference Collector's browser allowlist (`examples/collector/gateway.yaml`) names the two new metrics, or it would drop them. Added a dashboard row and three recording rules (`*.proposed` groups), and [`docs/handoff/gincommon-stream-metrics-handoff.md`](docs/handoff/gincommon-stream-metrics-handoff.md) for platform-gincommon and governance. `pnpm metrics:proposal` passes (124 metrics). Still waiting: ratification, then binding `httpStream` in `/metrics`.
+
 ### Added (2026-12-18 — streaming a POST response: `ApiClient.stream`)
 
 From `platform-reactcommon-post-event-stream.md` (Frontend, for `mfe-drafting`; LLM-FE-Q3): R&G's answer and draft routes are POST requests that answer `text/event-stream`, which `request()` (it reads the body with `res.text()` under a 35 s deadline, and retries POST with `unsafe`) and `openEventStream` (GET, ticket, auto-reconnect) cannot read. Additive: web-shell upgrades first (the SDK is a strict singleton), then `mfe-drafting`.
