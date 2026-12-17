@@ -253,7 +253,7 @@ jobs:
   interop:
     name: Cross-language compatibility
     needs: validate-test
-    uses: BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests/.github/workflows/interop.yml@93e348183692fc684c6fbe719679d79ac28e291a # main 2026-10-30 (platform-interop-tests#9: pair 4, the frontend SDK)
+    uses: BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests/.github/workflows/interop.yml@329cada5a3d23c847931364f0fd75d150c0e6c97 # main 2026-12-17 (platform-interop-tests#26: pair 4, ApiClient.stream)
     with:
       platform_reactcommon_ref: ${{ github.event.inputs.tag || github.ref_name }}
     secrets:

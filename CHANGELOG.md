@@ -25,7 +25,7 @@ From `platform-reactcommon-post-event-stream.md` (Frontend, for `mfe-drafting`; 
 - **`/testing`: `mockSse(frames, { status?, headers?, dropAfter? })`**, a `text/event-stream` Response for a `mockApi` route (frames with `event`, `data`, `comment`, `delayMs`).
 - **Internal:** `PlatformInstruments.httpStream` (optional; outcome `complete`, `aborted`, `idle_timeout`, `network`, `limit`). `/metrics` does not register it yet, so no metric name is added. Decision: no provisional metric names before the Tier 1 contract is ratified (LLD §15).
 - **Browser test:** `test/browser/http.spec.ts` `stream()` runs in Chromium, Firefox and WebKit against a new POST `/api/sse` route of the test server: frames delivered before the response ends, a comment skipped, multi-byte text split across chunks, a drop (`NetworkError`), silence (`TimeoutError`), `close()` and an abort (no throw).
-- **Interop pair written, not yet merged:** `platform-interop-tests` branch `feat/pair4-stream-sse` (commit `87cdda8`) adds `POST /stream` to python-probe (Retrieval & Generation's wire format as a fastapicommon `StreamingResponse`) and 13 `stream` checks to ts-probe; all pass against live servers. Open: merge it there, then move the pin in `ci.yml` and `release.yml`.
+- **Interop pair:** `platform-interop-tests#26` (merged 2026-12-17) adds `POST /stream` to python-probe (Retrieval & Generation's wire format as a fastapicommon `StreamingResponse`) and 13 `stream` checks to ts-probe (pair 4); `ci.yml` and `release.yml` pin its merge commit `329cada`.
 
 ### Changed (2026-12-05 — a flaky e2e test: diagnostics and a retry)
 
