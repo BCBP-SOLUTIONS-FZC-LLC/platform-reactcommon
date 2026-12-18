@@ -613,7 +613,7 @@ Retry: only for GET/HEAD/PUT/DELETE/OPTIONS (or POST with `unsafe:true`) on `Net
 shared promise, and an abort only cancels the shared fetch when every subscriber has aborted.
 Streaming a response (`ApiClient.stream`, from alpha.12; the ask: `platform-reactcommon-post-event-stream.md`, LLM-FE-Q3): the pipeline
 above up to the response, with `accept: text/event-stream, application/problem+json` and a deadline (`firstByteTimeoutMs`) that covers
-the wait for headers only. A non-2xx is a `ProblemError`; a 2xx that is not `text/event-stream` is the synthetic 502. After the first
+the wait for headers only (default `api.timeoutMs`, 35 s; fastapicommon's own request timeout defaults to 30 s and answers a 503 `REQUEST_TIMEOUT` problem for a handler still silent after it, so a slow first byte surfaces as that problem first. It never cuts a response that has started: pair 4 proves a stream longer than the timeout keeps its verdict. R&G has not published its time to first byte; when it does, keep the default or pass `firstByteTimeoutMs` on its three stream routes). A non-2xx is a `ProblemError`; a 2xx that is not `text/event-stream` is the synthetic 502. After the first
 byte there is **no retry and no total deadline**: the caller owns replay (pass the same `idempotencyKey` and R&G answers from the stored
 artefact). The body is parsed per the WHATWG SSE rules (comments are never delivered; `retry:` is ignored; text is decoded across
 chunk boundaries); `idleTimeoutMs` ends it with `TimeoutError`, a drop with `NetworkError`, a frame over 1 MiB or a stream over
