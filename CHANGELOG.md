@@ -12,6 +12,10 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Changed (2026-12-18 — interop pin: stream timeout and refusal checks)
+
+- **Tests only; no package change.** The `platform-interop-tests` pin moves to `f332c5a` (#27, from Frontend's stream follow-ups): pair 4 now runs python-probe with a 2 s request timeout and shows that fastapicommon's `TimeoutMiddleware` does not cut a stream that has started (3.5 s against 2 s: every frame and the verdict arrive), that a handler silent past the timeout before its first byte is a 503 `REQUEST_TIMEOUT` problem, and that a 400 with field errors and a 422 with extensions before the first byte are `ProblemError`s. `ci.yml` and `release.yml` use the new sha.
+
 ## [1.0.0-alpha.12] - 2026-12-18
 
 Not breaking: additive (`ApiClient.stream`, `parseProblemBody`, `mockSse`, `startWebVitals`; `DOMAINS` gains `llm` and `commercial`). **Deploy order:** the shell upgrades first (a remote built against this version requires it), then mfe-drafting. A deployed Collector's metric allowlist needs the two stream names before the first stream runs (`docs/handoff/platform-stream-deployment-handoff.md`).
