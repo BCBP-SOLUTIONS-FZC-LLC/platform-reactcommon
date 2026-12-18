@@ -30,9 +30,9 @@ R&G's answer and draft routes (`POST /api/v1/answers`, `/sections/drafts`, `/art
 
 | Hop | Requirement |
 |---|---|
-| CloudFront `/api/*` | `CachingDisabled` (as above), so no compression or caching touches the body; no Lambda@Edge or function that reads the response body. Origin response timeout above the 15 s heartbeat gap (the timeout is per packet, not for the whole response) |
+| CloudFront `/api/*` | `CachingDisabled` (as above), so no compression or caching touches the body; no Lambda@Edge or function that reads the response body. Origin response timeout above the 15 s heartbeat gap (the timeout is per packet, not for the whole response); on the two draft routes (R-3, A-6) not before 50 s to the first byte (the client waits 45 s) |
 | WAF | Do not inspect or buffer response bodies; a request body limit that fits the longest `user_prompt` and `review_context` |
-| Gateway (Envoy) | No route `timeout` that cuts a stream (use `timeout: 0s` on these routes with an `idle_timeout` above 45 s, the SDK's own idle limit); no response buffering or compression filter on `text/event-stream`; `ext_authz` and `jwt_authn` run before the first byte, as for any route |
+| Gateway (Envoy) | No route `timeout` that cuts a stream (use `timeout: 0s` on these routes with an `idle_timeout` above 45 s, the SDK's own idle limit); no response buffering or compression filter on `text/event-stream`; `ext_authz` and `jwt_authn` run before the first byte, as for any route; on the two draft routes, nothing cuts before 50 s to the first byte |
 | Service | `Cache-Control: no-cache`, `X-Accel-Buffering: no`, a heartbeat comment at least every 15 s (R&G does all three) |
 
 The step-by-step check and a pass record for each environment are in [`docs/handoff/platform-stream-deployment-handoff.md`](../../docs/handoff/platform-stream-deployment-handoff.md). Check a deployment with `curl -N -H 'accept: text/event-stream' -H "authorization: Bearer …" -d '{…}' …/api/v1/answers`: frames must print as they are produced, not at the end. The SDK ends a stream after 45 s with no bytes (`idleTimeoutMs`), so a hop that holds back the heartbeats shows up as a `TimeoutError` in the browser.
