@@ -8,7 +8,7 @@ The platform's shared **frontend SDK for React micro-frontends**: the browser-si
 It is also the browser's side of IAM: Keycloak sign-in with tokens kept in memory only, workspace (realm) choice, session restore, step-up MFA.
 
 **Repository:** `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon`
-**Packages:** `@bcbp-solutions-fzc-llc/frontend-sdk` · `@bcbp-solutions-fzc-llc/webpack-preset` · `@bcbp-solutions-fzc-llc/eslint-plugin`. pnpm monorepo, Node ≥ 22, TypeScript 6, ESM only, React 19. One version for all three (`1.0.0-alpha.N` until the first environment); the latest release is **`v1.0.0-alpha.11`** (2026-12-04; `alpha.1` was the first, 2026-11-03), on GitHub Packages; see [CHANGELOG.md](CHANGELOG.md). **Never deployed**: consumers install the packages; `examples/` holds a reference shell and remote that are built and checked in CI, never run in production.
+**Packages:** `@bcbp-solutions-fzc-llc/frontend-sdk` · `@bcbp-solutions-fzc-llc/webpack-preset` · `@bcbp-solutions-fzc-llc/eslint-plugin`. pnpm monorepo, Node ≥ 22, TypeScript 6, ESM only, React 19. One version for all three (`1.0.0-alpha.N` until the first environment); the latest release is **`v1.0.0-alpha.12`** (2026-12-18; `alpha.1` was the first, 2026-11-03), on GitHub Packages; see [CHANGELOG.md](CHANGELOG.md). **Never deployed**: consumers install the packages; `examples/` holds a reference shell and remote that are built and checked in CI, never run in production.
 **Design:**
 - **Decisions:** [`docs/design/frontend-sdk-design.md`](docs/design/frontend-sdk-design.md) is the decision record, including the public API per subpath.
 - **Implementation:** [ARCHITECTURE.md](ARCHITECTURE.md) and the [LLD](docs/lld/platform-reactcommon-lld.md) describe what's built.
@@ -392,7 +392,7 @@ During `1.0.0-alpha.N`, a breaking change bumps `N`. Each one is listed in [CHAN
 
 **`alpha.10` → `alpha.11`**: no breaking changes for a tenant deployment. The new `runtime.json` keys (`auth.operatorRealm`, `operatorClientId`, `operatorMfaFreshnessSeconds`) are refused by an older SDK, so the shell upgrades first, then remotes; `auth`, `remotes` and `appUpdate` become optional for a host page that does not use them. New for remotes: `openEventStream`, `createApiClient({ auth: false })`, `ProblemError.retryAfterSeconds`, `useIsOperator()`.
 
-**`alpha.11` → next (`[Unreleased]`)**: no breaking changes. `ApiClient.stream()` is new (a remote that fakes `ApiClient` by hand needs a `stream` member), so the shell upgrades first and a remote that calls it requires the SDK it was built against.
+**`alpha.11` → `alpha.12`**: no breaking changes. `ApiClient.stream()` is new (a remote that fakes `ApiClient` by hand needs a `stream` member), so the shell upgrades first and a remote that calls it requires the SDK it was built against.
 
 `1.0.0` is cut with the first environment, and SemVer is strict from then on.
 
@@ -799,7 +799,7 @@ SemVer over the public API ([VERSIONING.md](VERSIONING.md): what counts as publi
 
 | Version | Status | Notes |
 |---|---|---|
-| `1.0.0-alpha.N` | Current line; **`1.0.0-alpha.11`** released 2026-12-04 (`alpha.1` and `alpha.2` 2026-11-03, `alpha.3` 2026-11-04, `alpha.4` to `alpha.6` 2026-11-05, `alpha.7` 2026-11-24, `alpha.8` to `alpha.10` 2026-11-25) | Pre-release while nothing is deployed; a breaking change bumps `N`; remotes require the SDK they were built against (`^<version>`). `alpha.2` added the preset's Rspack and Rsbuild entry points; `alpha.3` fixed `createTestPlatform`'s storage; `alpha.4` has breaking changes (container global, `/storage` keys, the CSP `form-action` for the sign-out POST, Tier 3 label limit, stricter lint rules): the shell and every remote upgrade together; `alpha.5` added the optional `auth.signInUrl` and `alpha.6` the optional `environment` (both not breaking; shell first); `alpha.7` is breaking (`x-auth-time` forbidden, `GATEWAY_DENY_CODES` order and `DENY_MEMBER_SUSPENDED`, `login-required` without a workspace; shell first); `alpha.8` (PUB-1 non-answers fail the resolver), `alpha.9` (a deleted paid realm re-checked, `signInAgain({ prompt })`), `alpha.10` (`useRefreshSessionContext`, `<Writable>`, the `navigate()` contract) and `alpha.11` (the operator workspace, `openEventStream`, an anonymous `ApiClient`, optional config blocks) are not breaking (shell first) |
+| `1.0.0-alpha.N` | Current line; **`1.0.0-alpha.12`** released 2026-12-18 (`alpha.11` 2026-12-04, `alpha.1` and `alpha.2` 2026-11-03, `alpha.3` 2026-11-04, `alpha.4` to `alpha.6` 2026-11-05, `alpha.7` 2026-11-24, `alpha.8` to `alpha.10` 2026-11-25) | Pre-release while nothing is deployed; a breaking change bumps `N`; remotes require the SDK they were built against (`^<version>`). `alpha.2` added the preset's Rspack and Rsbuild entry points; `alpha.3` fixed `createTestPlatform`'s storage; `alpha.4` has breaking changes (container global, `/storage` keys, the CSP `form-action` for the sign-out POST, Tier 3 label limit, stricter lint rules): the shell and every remote upgrade together; `alpha.5` added the optional `auth.signInUrl` and `alpha.6` the optional `environment` (both not breaking; shell first); `alpha.7` is breaking (`x-auth-time` forbidden, `GATEWAY_DENY_CODES` order and `DENY_MEMBER_SUSPENDED`, `login-required` without a workspace; shell first); `alpha.8` (PUB-1 non-answers fail the resolver), `alpha.9` (a deleted paid realm re-checked, `signInAgain({ prompt })`), `alpha.10` (`useRefreshSessionContext`, `<Writable>`, the `navigate()` contract) `alpha.11` (the operator workspace, `openEventStream`, an anonymous `ApiClient`, optional config blocks) and `alpha.12` (`ApiClient.stream`, the bound Tier 1 metrics) are not breaking (shell first) |
 | `1.0.0` | Cut with the first end-to-end environment | Strict SemVer from then on |
 
 ### Cutting a release
@@ -816,7 +816,7 @@ In changesets v3's pre mode, `version-packages` moves the consumed changesets in
 **Verifying a release** (needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) ≥ 2.4):
 
 ```bash
-TAG=v1.0.0-alpha.11
+TAG=v1.0.0-alpha.12
 REPO=BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon
 IDENTITY="^https://github\.com/${REPO}/\.github/workflows/release\.yml@refs/(tags/${TAG}|heads/main)$"
 gh release download "$TAG" -R "$REPO" -p checksums.txt -p checksums.txt.sigstore.json -p 'bcbp-solutions-fzc-llc-*.tgz'
