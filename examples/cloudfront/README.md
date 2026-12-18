@@ -35,7 +35,7 @@ R&G's answer and draft routes (`POST /api/v1/answers`, `/sections/drafts`, `/art
 | Gateway (Envoy) | No route `timeout` that cuts a stream (use `timeout: 0s` on these routes with an `idle_timeout` above 45 s, the SDK's own idle limit); no response buffering or compression filter on `text/event-stream`; `ext_authz` and `jwt_authn` run before the first byte, as for any route |
 | Service | `Cache-Control: no-cache`, `X-Accel-Buffering: no`, a heartbeat comment at least every 15 s (R&G does all three) |
 
-Check a deployment with `curl -N -H 'accept: text/event-stream' -H "authorization: Bearer …" -d '{…}' …/api/v1/answers`: frames must print as they are produced, not at the end. The SDK ends a stream after 45 s with no bytes (`idleTimeoutMs`), so a hop that holds back the heartbeats shows up as a `TimeoutError` in the browser.
+The step-by-step check and a pass record for each environment are in [`docs/handoff/platform-stream-deployment-handoff.md`](../../docs/handoff/platform-stream-deployment-handoff.md). Check a deployment with `curl -N -H 'accept: text/event-stream' -H "authorization: Bearer …" -d '{…}' …/api/v1/answers`: frames must print as they are produced, not at the end. The SDK ends a stream after 45 s with no bytes (`idleTimeoutMs`), so a hop that holds back the heartbeats shows up as a `TimeoutError` in the browser.
 
 ## Deploy order
 
