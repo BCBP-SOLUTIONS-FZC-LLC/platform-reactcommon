@@ -37,4 +37,4 @@ sequenceDiagram
         X->>O: record(status) · recordError if 5xx<br/>DENY_TENANT_READ_ONLY → runtime.readOnlyDenied
         X-->>C: throw ProblemError
     end
-    Note over O: one platform_web_http_client_* observation per logical call<br/>(through the instrument port, a no-op until Tier 1 is bound)
+    Note over O: one platform_web_http_client_* observation per logical call<br/>(through the instrument port, bound to the Tier 1 names by initializeMetrics)

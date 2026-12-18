@@ -96,7 +96,7 @@ Done:
 4. Collector: the gateway allowlists the nine names and the registry's labels and domains (`examples/collector/gateway.yaml`, checked by `examples/collector/test`). A deployed Collector's allowlist needs the same two stream names.
 5. Rules: moved from `platform_web.proposed.*` into `platform_web.recording` / `platform_web.alerts`, `metric_status: proposed` dropped; `test/unit/monitoring` now fails if a `*.proposed` group or the label comes back.
 
-Open: a real-browser test of emission through the Collector (`test/browser`), and the OTLP → Prometheus name translation check (LLD §15).
+6. Emission is proven end to end: `test/browser/platform-metrics.spec.ts` (Chromium, Firefox, WebKit: the SDK in the browser sends each metric over OTLP/JSON with the registry's names, labels, units, buckets and delta temporality; none without consent) and `test/collector` (the nine names through the real gateway and aggregator, then scraped as Prometheus sees them: `_bucket`/`_sum`/`_count`, `_total` kept, units not doubled, `page_route` and `mfe` kept, no per-browser series).
 
 ## 5. Interim visibility: logs and traces
 

@@ -104,7 +104,7 @@ Every `ApiResponse` and `ProblemError` carries the server's `X-Trace-ID` (`trace
 | A `ProblemError` that reaches an error boundary | `warn` log `remote showed an error` with `exception.*` (the server already traced it) |
 | A render or code error | `error` log `remote failed to render` |
 | 5xx, timeouts, network errors | Recorded on the call's span (`recordError`) |
-| Every call | One observation of `platform_web_http_client_*` with `status_class` / `error_class` like the server's labels (no-op until Tier 1 is ratified) |
+| Every call | One observation of `platform_web_http_client_*` with `status_class` / `error_class` like the server's labels (through the instrument port; a streamed call's end adds `platform_web_http_stream_*`) |
 
 ## Security
 

@@ -8,7 +8,7 @@ The browser's side of the Enterprise Platform Observability Standard: the same f
 |---|---|---|
 | `/tracing` | Spans with Go's trace sampler, so browser and backend agree on which traces to keep; `traceparent` only to the page's origin and allowlisted origins | `initializeTracing`, `getTracer`, `withSpan`, `currentTraceId`, `injectTraceHeaders`, `shutdownTracing` |
 | `/logging` | Structured logs with `trace_id`, `request_id`, `session_id`, `mfe` and `page_route`; redaction; consent rules; beacon on page hide | `initializeLogging`, `getLogger`, `setRouteTemplate`, `serializeError` |
-| `/metrics` | Domain (Tier 2) and service (Tier 3) metrics checked with `metricslint`'s rules; the browser's platform metrics (Tier 1) once ratified | `initializeMetrics`, `getDomainMeter`, `getServiceMeter`, `startWebVitals`, `InvalidMetricError` |
+| `/metrics` | Domain (Tier 2) and service (Tier 3) metrics checked with `metricslint`'s rules; the browser's nine platform metrics (Tier 1, ratified) | `initializeMetrics`, `getDomainMeter`, `getServiceMeter`, `startWebVitals`, `InvalidMetricError` |
 
 ## How it's used
 
@@ -33,6 +33,6 @@ getServiceMeter({ mfe: 'tenders' })
 - **Bounded:** fixed-size queues that drop the oldest items, at most two sends in flight, no retries into a struggling page.
 - **Registry rules at registration time:** a metric name or label that `metricslint` would reject throws in the remote's tests, not in production. A Tier 3 metric declares at most 8 labels besides `domain`, `service`, `environment`.
 
-**Not active yet:** the seven `platform_web_*` metrics (HTTP client, remote loads, errors, web vitals) wait for governance to ratify their names (design doc §D5, §D6 K).
+**Active:** the nine `platform_web_*` metrics (HTTP client and stream durations and failures, remote loads, errors, web vitals) are ratified (gincommon v2.12.0) and bound by `initializeMetrics` (design doc §D5, §D6 K). Browser tests prove emission in Chromium, Firefox and WebKit; `test/collector` proves it through the gateway and aggregator.
 
 Design doc: §C1 `/tracing`, `/logging`, `/metrics`, §D1 (identity), §D5.

@@ -31,6 +31,7 @@
 | 1.13 | 2026-12-18 | `1.0.0-alpha.11` released (2026-12-04, PRs #74–#79): version line, §14.1, §14.2 |
 | 1.14 | 2026-12-18 | `[Unreleased]`: `ApiClient.stream`, `parseProblemBody`, `mockSse` (§5.3, §5.4.1, §8.1, §9.2) |
 | 1.15 | 2026-12-18 | Design step 15: the Tier 1 `platform_web_*` metrics are bound (instrument port installed by `initializeMetrics`, `startWebVitals` with `web-vitals`); the proposal is retired (§7.3, §11.2, §15) |
+| 1.16 | 2026-12-18 | Tier 1 emission proven end to end (`test/browser/platform-metrics.spec.ts`, `test/collector`); status text aligned across README, ARCHITECTURE, `.claude/`, areas and design doc (§15) |
 
 ### Table of Contents
 
@@ -530,7 +531,7 @@ The allowlists bound what one request adds, not the product of allowed values: s
 Sequence and state diagrams for these flows are in [ARCHITECTURE.md](../../ARCHITECTURE.md); this chapter records the rules they follow.
 
 ### 8.1 API call
-See §5.4.1. One logical call is one span (`HTTP <METHOD>`, attributes `http.request.method`, `url.template`, `mfe`, `http.response.status_code`) and one instrument observation. Status class and error class follow gincommon's server labels. A `ProblemError` with errorCode `DENY_TENANT_READ_ONLY` sets `runtime.readOnlyDenied` and emits `read-only`. A `stream()` call is one span too, ended when the body ends: `httpClient` records the status at the first byte, and the internal `httpStream` instrument (optional, not yet bound by `/metrics`) the end, with `outcome` `complete`, `aborted`, `idle_timeout`, `network` or `limit`.
+See §5.4.1. One logical call is one span (`HTTP <METHOD>`, attributes `http.request.method`, `url.template`, `mfe`, `http.response.status_code`) and one instrument observation. Status class and error class follow gincommon's server labels. A `ProblemError` with errorCode `DENY_TENANT_READ_ONLY` sets `runtime.readOnlyDenied` and emits `read-only`. A `stream()` call is one span too, ended when the body ends: `httpClient` records the status at the first byte, and the internal `httpStream` instrument (optional; bound by `/metrics` to `platform_web_http_stream_duration_seconds` and `…_failures_total`) the end, with `outcome` `complete`, `aborted`, `idle_timeout`, `network` or `limit`.
 
 ### 8.2 Workspace choice (before login)
 The rules, in order:
@@ -846,8 +847,7 @@ See ARCHITECTURE.md § Testing strategy. Key guarantees under test:
 
 | Item | State | Effect until closed |
 |---|---|---|
-| Emission of `platform_web_*` through a real Collector (`test/browser`) | Open (the metrics are bound and unit-tested with an in-memory exporter, design step 15) | Not proven end to end in a browser |
-| OTLP → Prometheus name translation check for `platform_web_*` | Deferred to step 15 | — |
+| `otel_scope_*` labels on Mimir series | Observed 2026-12-18 in the aggregator's Prometheus exposition (`test/collector`): the translator adds `otel_scope_name`, `otel_scope_schema_url` and `otel_scope_version` to every sample, as it does for backend OTLP metrics | Extra constant labels on every series (`otel_scope_name` = the SDK's package name); harmless to queries, which select by name and registry labels. Drop them in the aggregator if Mimir's label budget matters |
 | Gateway issues from the integrated run (3: Envoy's own errors are not problem+json; 9: JWKS cache on key rotation; 14: `x-request-id` rewritten) | Open with Platform; IAM offers the two-phase key-rotation runbook | The SDK reads the gateway's plain replies as synthetic problems |
 | Reference Collector deployment | `examples/collector` is a reference; the platform Collector is deployed by Platform observability | The browser's metrics need the two tiers (§7.6) to aggregate correctly |
 | `createTestPlatform` option for remote → domain (`remotes`) | Proposed, not in §C1 | A remote's own tests cannot register Tier 2/3 metrics under its `ownerDomain` |

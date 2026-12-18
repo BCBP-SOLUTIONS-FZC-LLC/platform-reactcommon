@@ -1,6 +1,6 @@
 # `@bcbp-solutions-fzc-llc/frontend-sdk` — design contract
 
-Status: **approved for implementation, except the `/metrics` Tier 1 binding** (2026-10-30) · Scope: design
+Status: **approved for implementation** (2026-10-30; the `/metrics` Tier 1 binding followed ratification, 2026-12-18) · Scope: design
 only (deliverables C1–C5). Each subpath is implemented in a follow-up, one module at a time, against
 this document.
 
@@ -24,7 +24,7 @@ relies on are listed in §D6.
 
 Implementation order: `/core` → `/problem` → `/config` → `/tracing` → `/logging` → `/metrics` (Tier 2/3, exporter,
 checks) → `/authz`, `/storage`, `/security`, `/flags`, `/nav` → `/i18n` → `/http` → `/mfe` → `/auth` → `/react` →
-`/metrics` Tier 1 binding (after D5).
+`/metrics` Tier 1 binding (after D5; done).
 
 Sources of truth this design was checked against (read from source, not READMEs):
 
@@ -389,7 +389,7 @@ dropped and counted, never thrown:
   `platform_telemetry_label_overflow_total{label}` (same meaning: "a label value replaced because it
   exceeded its cardinality bound"). The SDK is added as an emitter of that metric, not given a new one (rule 7).
 
-**Proposed Tier 1 metrics** (registry PR, `"status": "proposed"`, `"owner": "platform-reactcommon"`; §D5).
+**Tier 1 metrics** (proposed in a registry PR, `"status": "proposed"`, `"owner": "platform-reactcommon"`; §D5).
 Every name passed the decision tree: each can be emitted, with identical meaning, by any domain's
 web shell. `web` names the runtime, not a service.
 
@@ -621,7 +621,7 @@ chunk boundaries); `idleTimeoutMs` ends it with `TimeoutError`, a drop with `Net
 An `error` frame is data: `parseProblemBody(frame.data)` (`/problem`) gives the `ProblemError`. `dedupe` does not apply, and the
 request body, frame data and token are never logged or put on a span. The status is recorded at the first byte as for any call;
 the end adds the internal `httpStream` instrument (`outcome`: `complete`, `aborted`, `idle_timeout`, `network`, `limit`), which `/metrics`
-has not wired yet (names await Tier 1 ratification). `/testing` has `mockSse(frames, { dropAfter })` for a mocked route.
+records as `platform_web_http_stream_duration_seconds` and `platform_web_http_stream_failures_total` (ratified Tier 1 names). `/testing` has `mockSse(frames, { dropAfter })` for a mocked route.
 
 Metrics: `platform_web_http_client_duration_seconds{method,route,status_class,error_class,mfe}` and, for calls with no
 HTTP status, `platform_web_http_client_failures_total{route,reason,mfe}` (via the instrument port; §C1 `/metrics`).
@@ -1655,7 +1655,7 @@ never reaches a label. `canEdit` is a UI hint, and the PUT is authorised by the 
 | D2 | Tenant model, workspace switching | Decided by IAM (HLD v1.58, LLDs, code). Backend work is tracked in §D6 | First end-to-end environment (§D6). Implementation is not blocked |
 | D3 | CSS-in-JS vs strict `style-src` | Decided | `@bcbp-solutions-fzc-llc/ui`, CSP |
 | D4 | IdP proxy vs CSP allowlist | Decided by IAM: `auth.bcbpsolutions.com` | — |
-| D5 | Registry ratification | Decided. Needs governance approval | `/metrics` Tier 1 binding only |
+| D5 | Registry ratification | Decided. Ratified 2026-12-18 (gincommon v2.12.0) | — (bound, step 15) |
 | D6 | Backend changes the SDK relies on | Requested (nothing is in production, so each is fixed at the source) | See §D6 |
 
 ### D1. Domain for frontend services
@@ -1766,10 +1766,10 @@ timed vital) and the four labels with meaning, values and cardinality. The notes
 browser-specific risks: `/otel` accepts unauthenticated POSTs, so the Collector allowlists label values
 and drops per-browser attributes; browsers export **delta** temporality, which the Collector converts.
 
-Process: add the entries as `"status": "proposed"` and get governance approval, **then**
+Process (followed; done 2026-12-18): add the entries as `"status": "proposed"` and get governance approval, **then**
 bind the Tier 1 instruments in `/metrics` (rules 11–12). The rest of `/metrics` (exporter, Tier 2/3 meters,
 checks) does not add shared names and ships before approval. No other module imports the metric names: `/http` and `/mfe` record
-through the internal instrument port (see `/metrics`), which is a no-op until `/metrics` binds it.
+through the internal instrument port (see `/metrics`), which `initializeMetrics` binds to the ratified names.
 Remote teams' Tier 2 names need their own domain-registry approval; Tier 3 names need none.
 
 ### D6. Backend changes the SDK relies on

@@ -49,6 +49,6 @@ Follow the bootstrap in design doc §C2 / `examples/shell/src/bootstrap.tsx`:
 # before: per-app ad-hoc names
 sum(rate(tenders_api_errors[5m]))
 
-# after (once Tier 1 is ratified): one metric for every remote, split by mfe and route template
+# after (Tier 1 is ratified and bound): one metric for every remote, split by mfe and route template
 sum by (mfe, route) (rate(platform_web_http_client_duration_seconds_count{error_class!="success"}[5m]))
 ```
