@@ -11,7 +11,7 @@ Nothing in the SDK repository can test a real CloudFront, WAF, gateway or Collec
 | Fact | Value |
 |---|---|
 | Request | POST with the user's bearer token to the page origin's `/api/*`; `Accept: text/event-stream, application/problem+json`. No identity headers (the gateway injects them). |
-| Before the first byte | The same pipeline as any call: token, 401 refresh, deadline (`timeoutMs`), retries only if the caller opts in for POST. |
+| Before the first byte | The same pipeline as any call: token, 401 refresh, deadline (`firstByteTimeoutMs`, default `api.timeoutMs`, 35 s), retries only if the caller opts in for POST. |
 | After the first byte | No retry, no total deadline. |
 | Idle limit | **45 s with no bytes** ends the stream with a `TimeoutError`. The server must send a heartbeat comment (`: heartbeat`) at least every 15 s. R&G does. |
 | Bounds | A frame over 1 MiB or a stream over 16 MiB ends the stream with a synthetic 502. |
@@ -26,6 +26,7 @@ Verify each hop. These are requirements, not facts about any environment.
 | CloudFront `/api/*` | `CachingDisabled`, so no compression or caching touches the body. No Lambda@Edge or CloudFront Function that reads the response body. Origin response timeout above the 15 s heartbeat gap (it is per packet, not for the whole response). |
 | WAF | Does not inspect or buffer response bodies. Request body limit fits the longest `user_prompt` plus `review_context`. |
 | Gateway (Envoy) | On these routes: `timeout: 0s` (no total cut-off) and an `idle_timeout` above 45 s. No response buffering or compression filter on `text/event-stream`. `jwt_authn` and `ext_authz` run before the first byte, as for any route. |
+| Draft routes (R-3, A-6) | CloudFront and the gateway must not cut these two routes before **50 s** to the first byte: the client waits 45 s (`firstByteTimeoutMs: 45_000`, because R&G's deadline on them is 40 s). R-2's deadline is 12 s; it uses the 35 s default. The gateway's `timeout: 0s` above already satisfies this; do not set a shorter route timeout. Figures are R&G's (reply to Frontend, 2026-12-18); its own request timeout is 120 s. |
 | Service | `Cache-Control: no-cache`, `X-Accel-Buffering: no`, heartbeat at least every 15 s (R&G does all three). |
 
 ### The check

@@ -12,6 +12,10 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Changed (2026-12-18 — first-byte guidance from R&G's figures)
+
+- **Docs only, no default change.** `docs/design/frontend-sdk-design.md` (`/http`) records R&G's first-byte figures (about 5 s p95 locally; deadlines 12 s on R-2, 40 s on R-3 and A-6) and says to set `firstByteTimeoutMs` per call above the route's deadline (mfe-drafting passes 45 s on R-3 and A-6). `docs/handoff/platform-stream-deployment-handoff.md` Part A: the gateway and CloudFront must not cut the two draft routes before 50 s to the first byte.
+
 ### Changed (2026-12-18 — interop pin: stream timeout and refusal checks)
 
 - **Tests only; no package change.** The `platform-interop-tests` pin moves to `f332c5a` (#27, from Frontend's stream follow-ups): pair 4 now runs python-probe with a 2 s request timeout and shows that fastapicommon's `TimeoutMiddleware` does not cut a stream that has started (3.5 s against 2 s: every frame and the verdict arrive), that a handler silent past the timeout before its first byte is a 503 `REQUEST_TIMEOUT` problem, and that a 400 with field errors and a 422 with extensions before the first byte are `ProblemError`s. `ci.yml` and `release.yml` use the new sha.
