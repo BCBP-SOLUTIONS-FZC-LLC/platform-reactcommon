@@ -12,6 +12,10 @@ How this file is organised:
 
 ## [Unreleased]
 
+### Added (2026-12-18 — deployment handoff for streamed responses)
+
+- **`docs/handoff/platform-stream-deployment-handoff.md`**: for Platform and Platform observability, kept with the repository for each deployment: the per-hop requirements and the `curl -N` check for POST `text/event-stream` on `/api/*` (with a pass record per environment), the Collector allowlist change for the two stream metrics, and the order (Collector, path check, release). Linked from `examples/cloudfront/README.md`. Docs only; no package change.
+
 ### Added (2026-12-18 — Tier 1 metrics proven end to end)
 
 - **`test/browser/platform-metrics.spec.ts`** (Chromium, Firefox, WebKit): the SDK in a real browser records HTTP client calls, the three stream outcomes, web errors and the Core Web Vitals through the bound instrument port and sends them over OTLP/JSON when the page is hidden; the test checks names, labels (the registry's, plus the injected identity), units, bucket presets and delta temporality, and that nothing is sent without telemetry consent. The harness gains `startVitals()` and `webError()`.
