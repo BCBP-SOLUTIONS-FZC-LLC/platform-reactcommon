@@ -12,6 +12,10 @@ How this file is organised:
 
 ## [Unreleased]
 
+## [1.0.0-alpha.12] - 2026-12-18
+
+Not breaking: additive (`ApiClient.stream`, `parseProblemBody`, `mockSse`, `startWebVitals`; `DOMAINS` gains `llm` and `commercial`). **Deploy order:** the shell upgrades first (a remote built against this version requires it), then mfe-drafting. A deployed Collector's metric allowlist needs the two stream names before the first stream runs (`docs/handoff/platform-stream-deployment-handoff.md`).
+
 ### Added (2026-12-18 — deployment handoff for streamed responses)
 
 - **`docs/handoff/platform-stream-deployment-handoff.md`**: for Platform and Platform observability, kept with the repository for each deployment: the per-hop requirements and the `curl -N` check for POST `text/event-stream` on `/api/*` (with a pass record per environment), the Collector allowlist change for the two stream metrics, and the order (Collector, path check, release). Linked from `examples/cloudfront/README.md`. Docs only; no package change.
@@ -51,7 +55,7 @@ From `platform-reactcommon-post-event-stream.md` (Frontend, for `mfe-drafting`; 
 - **`examples/cloudfront/README.md`: "Streaming responses on `/api/*`"**, the requirements for CloudFront, WAF and the gateway, to verify per environment (nothing here exercises the real path).
 - **`/problem`: `parseProblemBody(json, { status?, requestId? })`**, the same rules and size bound as `parseProblemResponse`, for a stream's `error` frame.
 - **`/testing`: `mockSse(frames, { status?, headers?, dropAfter? })`**, a `text/event-stream` Response for a `mockApi` route (frames with `event`, `data`, `comment`, `delayMs`).
-- **Internal:** `PlatformInstruments.httpStream` (optional; outcome `complete`, `aborted`, `idle_timeout`, `network`, `limit`). `/metrics` does not register it yet, so no metric name is added. Decision: no provisional metric names before the Tier 1 contract is ratified (LLD §15).
+- **Internal:** `PlatformInstruments.httpStream` (optional; outcome `complete`, `aborted`, `idle_timeout`, `network`, `limit`). Decision: no provisional metric names before the Tier 1 contract was ratified; the ratified names are bound in the same release (see *Tier 1 metrics binding* above).
 - **Browser test:** `test/browser/http.spec.ts` `stream()` runs in Chromium, Firefox and WebKit against a new POST `/api/sse` route of the test server: frames delivered before the response ends, a comment skipped, multi-byte text split across chunks, a drop (`NetworkError`), silence (`TimeoutError`), `close()` and an abort (no throw).
 - **Interop pair:** `platform-interop-tests#26` (merged 2026-12-17) adds `POST /stream` to python-probe (Retrieval & Generation's wire format as a fastapicommon `StreamingResponse`) and 13 `stream` checks to ts-probe (pair 4); `ci.yml` and `release.yml` pin its merge commit `329cada`.
 
@@ -528,7 +532,8 @@ Fixed before the first release, after a security and production-readiness review
 - `/i18n`: a namespace registered during a locale change loads the new locale; `/logging`: `Map` and `Set` keep their contents.
 - `@bcbp-solutions-fzc-llc/eslint-plugin`: `no-identity-headers` sees computed `['headers']`; the import rules see template-literal `require` / `import()`.
 
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon/compare/v1.0.0-alpha.11...HEAD
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon/compare/v1.0.0-alpha.12...HEAD
+[1.0.0-alpha.12]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon/compare/v1.0.0-alpha.11...v1.0.0-alpha.12
 [1.0.0-alpha.11]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon/compare/v1.0.0-alpha.10...v1.0.0-alpha.11
 [1.0.0-alpha.10]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon/compare/v1.0.0-alpha.9...v1.0.0-alpha.10
 [1.0.0-alpha.9]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-reactcommon/compare/v1.0.0-alpha.8...v1.0.0-alpha.9
